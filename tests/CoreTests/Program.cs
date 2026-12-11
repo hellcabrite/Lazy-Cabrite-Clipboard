@@ -188,6 +188,14 @@ namespace JqbClipboard.Tests
                 Check("副屏负坐标正常翻转", p.X == -100 - offset - panelW && p.Y == 112);
             });
 
+            Run("LogTrimmer 只保留最后 N 行", delegate
+            {
+                Check("保留最后两行", LogTrimmer.TrimToLast("a\r\nb\r\nc\r\n", 2) == "b\r\nc\r\n");
+                Check("行数不足时全部保留", LogTrimmer.TrimToLast("x\ny\n", 10) == "x\r\ny\r\n");
+                Check("空文本返回空", LogTrimmer.TrimToLast("", 5) == string.Empty);
+                Check("限制为 0 返回空", LogTrimmer.TrimToLast("a\n", 0) == string.Empty);
+            });
+
             Console.WriteLine();
             Console.WriteLine("通过: " + _passed + "，失败: " + _failed);
             return _failed == 0 ? 0 : 1;

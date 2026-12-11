@@ -97,8 +97,8 @@ namespace JqbClipboard
         [DllImport("user32.dll", SetLastError = true)]
         public static extern bool DestroyIcon(IntPtr hIcon);
 
-        /// <summary>向当前前台窗口发送一次 Ctrl+V。</summary>
-        public static bool SendPasteKeystroke()
+        /// <summary>向当前前台窗口发送一次 Ctrl+V，返回成功注入的按键事件数（4 表示全部成功）。</summary>
+        public static uint SendPasteKeystroke()
         {
             INPUT[] inputs = new INPUT[4];
 
@@ -119,7 +119,7 @@ namespace JqbClipboard
             inputs[3].U.ki.dwFlags = KEYEVENTF_KEYUP;
 
             uint sent = SendInput((uint)inputs.Length, inputs, Marshal.SizeOf(typeof(INPUT)));
-            return sent == inputs.Length;
+            return sent;
         }
     }
 }

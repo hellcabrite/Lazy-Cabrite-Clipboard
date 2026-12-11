@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 using System.Windows.Forms;
@@ -17,6 +18,7 @@ namespace JqbClipboard
     {
         private const string RunKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
         private const string RunValueName = "JqbClipboard";
+        private static readonly string PasteLogPath = Path.Combine(AppSettings.DataDirectory, "paste.log");
 
         private readonly AppSettings _settings;
         private readonly HistoryStore _store;
@@ -133,6 +135,12 @@ namespace JqbClipboard
                 _tray.BalloonTipText = HotkeyError;
                 _tray.ShowBalloonTip(5000);
             }
+
+            if (SecurityHelper.IsRestricted())
+            {
+                LogPaste("startup: 进程运行在低权限环境，向其他程序发送按键可能被系统拒绝");
+                ShowBalloon("权限受限", "当前以低权限运行，粘贴可能无效。请退出后由资源管理器双击 JqbClipboard.exe 启动。", 8000);
+            }
         }
 
         /// <summary>热键被占用时，给用户一个可用的替代热键。</summary>
@@ -206,6 +214,7 @@ namespace JqbClipboard
             if (target == _form.Handle)
             {
                 // 目标是自己面板时不发按键，免得把内容粘进搜索框。
+                LogPaste("abort: 目标窗口是面板自身");
                 return;
             }
 
@@ -214,23 +223,37 @@ namespace JqbClipboard
             {
                 previous = ReadClipboardText();
             }
+            LogPaste("start target=0x" + target.ToString("X") + " previous=" + (previous == null ? "none" : previous.Length + "ch"));
 
             _ignoreNextClipboard = true;
             if (!WriteClipboardText(item.Text))
             {
                 _ignoreNextClipboard = false;
+                LogPaste("abort: 写剪贴板失败");
+                ShowBalloon("粘贴失败", "写剪贴板被系统拒绝，请稍后重试。", 5000);
                 return;
             }
+            LogPaste("clipboard written " + item.Text.Length + "ch");
 
-            if (target != IntPtr.Zero && !BringToForeground(target, 500))
+            bool foregroundOk = target == IntPtr.Zero || BringToForeground(target, 500);
+            LogPaste("foreground ok=" + foregroundOk + " current=0x" + NativeMethods.GetForegroundWindow().ToString("X"));
+            if (!foregroundOk)
             {
                 // 切不回原窗口就放弃发送按键，避免粘到错误的位置；
                 // 此时剪贴板里是选中内容，用户可手动 Ctrl+V。
+                ShowBalloon("粘贴失败", "无法切回原窗口，内容已放入剪贴板，可手动 Ctrl+V。", 5000);
                 return;
             }
 
             Thread.Sleep(40);
-            NativeMethods.SendPasteKeystroke();
+            uint sent = NativeMethods.SendPasteKeystroke();
+            int sendError = Marshal.GetLastWin32Error();
+            LogPaste("sendinput sent=" + sent + "/4 err=" + sendError);
+
+            if (sent < 4)
+            {
+                ShowBalloon("粘贴失败", "按键注入被系统拒绝（错误码 " + sendError + "）。请确认程序由资源管理器双击运行，而不是从受限环境启动。", 8000);
+            }
 
             if (_settings.RestoreClipboardAfterPaste && previous != null)
             {
@@ -238,6 +261,34 @@ namespace JqbClipboard
                 _pastedText = item.Text;
                 _restoreTimer.Stop();
                 _restoreTimer.Start();
+            }
+        }
+
+        private void ShowBalloon(string title, string text, int timeoutMs)
+        {
+            try
+            {
+                _tray.BalloonTipTitle = title;
+                _tray.BalloonTipText = text;
+                _tray.ShowBalloonTip(timeoutMs);
+            }
+            catch (Exception)
+            {
+            }
+        }
+
+        private static void LogPaste(string message)
+        {
+            try
+            {
+                Directory.CreateDirectory(AppSettings.DataDirectory);
+                string existing = File.Exists(PasteLogPath) ? File.ReadAllText(PasteLogPath, Encoding.UTF8) : string.Empty;
+                string line = DateTime.Now.ToString("HH:mm:ss.fff") + " " + message + "\r\n";
+                string updated = LogTrimmer.TrimToLast(existing + line, 200);
+                File.WriteAllText(PasteLogPath, updated, new UTF8Encoding(false));
+            }
+            catch (Exception)
+            {
             }
         }
 

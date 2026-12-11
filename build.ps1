@@ -34,12 +34,14 @@ $coreFiles = @(
     'JsonStorage.cs'
     'PasteRestorePolicy.cs'
     'PanelPlacement.cs'
+    'LogTrimmer.cs'
 ) | ForEach-Object { Join-Path $coreDir $_ }
 
 $appFiles = @(
     'NativeMethods.cs'
     'MessageWindow.cs'
     'AppSettings.cs'
+    'SecurityHelper.cs'
     'HistoryForm.cs'
     'TrayApp.cs'
     'Program.cs'
