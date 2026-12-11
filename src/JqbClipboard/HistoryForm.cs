@@ -140,9 +140,13 @@ namespace JqbClipboard
 
             Screen screen = Screen.FromPoint(Cursor.Position);
             Rectangle area = screen.WorkingArea;
-            int x = area.Left + (area.Width - Width) / 2;
-            int y = area.Top + (area.Height - Height) / 3;
-            Location = new Point(Math.Max(area.Left, x), Math.Max(area.Top, y));
+            Point cursor = Cursor.Position;
+            PlacementPoint placement = PanelPlacement.Place(
+                cursor.X, cursor.Y,
+                Width, Height,
+                area.Left, area.Top, area.Width, area.Height,
+                PanelPlacement.DefaultOffset);
+            Location = new Point(placement.X, placement.Y);
 
             Show();
             Activate();

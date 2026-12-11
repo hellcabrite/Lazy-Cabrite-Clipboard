@@ -33,6 +33,7 @@ $coreFiles = @(
     'HotkeyConfig.cs'
     'JsonStorage.cs'
     'PasteRestorePolicy.cs'
+    'PanelPlacement.cs'
 ) | ForEach-Object { Join-Path $coreDir $_ }
 
 $appFiles = @(

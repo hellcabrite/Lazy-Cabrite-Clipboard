@@ -163,6 +163,31 @@ namespace JqbClipboard.Tests
                 Check("大小写不同视为被改动", !PasteRestorePolicy.ShouldRestore("HELLO", "hello"));
             });
 
+            Run("PanelPlacement 跟随光标并在边缘翻转", delegate
+            {
+                const int panelW = 580;
+                const int panelH = 460;
+                const int offset = PanelPlacement.DefaultOffset;
+
+                PlacementPoint p = PanelPlacement.Place(100, 100, panelW, panelH, 0, 0, 1920, 1080, offset);
+                Check("默认落在光标右下方", p.X == 112 && p.Y == 112);
+
+                p = PanelPlacement.Place(1900, 100, panelW, panelH, 0, 0, 1920, 1080, offset);
+                Check("右侧放不下时翻到左边", p.X == 1900 - offset - panelW && p.Y == 112);
+
+                p = PanelPlacement.Place(100, 1070, panelW, panelH, 0, 0, 1920, 1080, offset);
+                Check("下方放不下时翻到上边", p.X == 112 && p.Y == 1070 - offset - panelH);
+
+                p = PanelPlacement.Place(1900, 1070, panelW, panelH, 0, 0, 1920, 1080, offset);
+                Check("右下都放不下时同时翻转", p.X == 1900 - offset - panelW && p.Y == 1070 - offset - panelH);
+
+                p = PanelPlacement.Place(50, 50, panelW, panelH, 0, 0, 300, 200, offset);
+                Check("工作区比面板还小时夹在左上角", p.X == 0 && p.Y == 0);
+
+                p = PanelPlacement.Place(-100, 100, panelW, panelH, -1920, 0, 1920, 1080, offset);
+                Check("副屏负坐标正常翻转", p.X == -100 - offset - panelW && p.Y == 112);
+            });
+
             Console.WriteLine();
             Console.WriteLine("通过: " + _passed + "，失败: " + _failed);
             return _failed == 0 ? 0 : 1;
