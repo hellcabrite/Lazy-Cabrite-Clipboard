@@ -60,7 +60,7 @@ namespace JqbClipboard
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
 
-                using (TrayApp app = new TrayApp())
+                using (TrayApp app = new TrayApp(false))
                 {
                     log.AppendLine("hotkeyRegistered=" + app.HotkeyRegistered);
                     log.AppendLine("clipboardListening=" + app.ClipboardListening);

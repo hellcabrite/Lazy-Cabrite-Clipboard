@@ -28,6 +28,7 @@ namespace JqbClipboard
         private readonly ToolStripMenuItem _autoStartItem;
         private readonly ToolStripMenuItem _restoreItem;
         private readonly Icon _icon;
+        private readonly bool _persist;
 
         private IntPtr _pasteTarget;
         private bool _ignoreNextClipboard;
@@ -52,7 +53,14 @@ namespace JqbClipboard
         public string HotkeyError { get; private set; }
 
         public TrayApp()
+            : this(true)
         {
+        }
+
+        /// <param name="persist">为 false 时只读历史、不写盘（冒烟测试用，避免覆盖用户数据）。</param>
+        public TrayApp(bool persist)
+        {
+            _persist = persist;
             _settings = AppSettings.Load();
 
             _store = new HistoryStore(_settings.MaxItems);
@@ -294,6 +302,10 @@ namespace JqbClipboard
 
         private void SaveHistory()
         {
+            if (!_persist)
+            {
+                return;
+            }
             try
             {
                 Directory.CreateDirectory(AppSettings.DataDirectory);
