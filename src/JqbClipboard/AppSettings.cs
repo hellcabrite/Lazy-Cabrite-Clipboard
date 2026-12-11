@@ -1,0 +1,91 @@
+using System;
+using System.IO;
+using System.Text;
+using JqbClipboard.Core;
+
+namespace JqbClipboard
+{
+    /// <summary>应用设置，持久化在 %APPDATA%\JqbClipboard\settings.json。</summary>
+    internal class AppSettings
+    {
+        public int MaxItems { get; set; }
+        public string Hotkey { get; set; }
+        public bool RestoreClipboardAfterPaste { get; set; }
+        public bool StartWithWindows { get; set; }
+
+        public AppSettings()
+        {
+            MaxItems = 200;
+            Hotkey = "Ctrl+`";
+            RestoreClipboardAfterPaste = true;
+            StartWithWindows = false;
+        }
+
+        public static string DataDirectory
+        {
+            get
+            {
+                return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "JqbClipboard");
+            }
+        }
+
+        public static string SettingsFile
+        {
+            get { return Path.Combine(DataDirectory, "settings.json"); }
+        }
+
+        public static string HistoryFile
+        {
+            get { return Path.Combine(DataDirectory, "history.json"); }
+        }
+
+        public static AppSettings Load()
+        {
+            try
+            {
+                if (File.Exists(SettingsFile))
+                {
+                    string json = File.ReadAllText(SettingsFile, Encoding.UTF8);
+                    AppSettings loaded = JsonStorage.Deserialize<AppSettings>(json);
+                    if (loaded != null)
+                    {
+                        loaded.Normalize();
+                        return loaded;
+                    }
+                }
+            }
+            catch (Exception)
+            {
+                // 设置损坏时回退到默认值，不影响主程序启动。
+            }
+            return new AppSettings();
+        }
+
+        public void Save()
+        {
+            try
+            {
+                Directory.CreateDirectory(DataDirectory);
+                File.WriteAllText(SettingsFile, JsonStorage.Serialize(this), new UTF8Encoding(false));
+            }
+            catch (Exception)
+            {
+                // 写入失败不阻塞使用，内存中的设置仍然有效。
+            }
+        }
+
+        private void Normalize()
+        {
+            if (MaxItems < 1 || MaxItems > 2000)
+            {
+                MaxItems = 200;
+            }
+
+            HotkeyConfig parsed;
+            if (string.IsNullOrEmpty(Hotkey) || !HotkeyConfig.TryParse(Hotkey, out parsed))
+            {
+                Hotkey = "Ctrl+`";
+            }
+        }
+    }
+}

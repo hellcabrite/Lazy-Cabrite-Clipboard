@@ -1,0 +1,441 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.IO;
+using System.Text;
+using System.Threading;
+using System.Windows.Forms;
+using JqbClipboard.Core;
+using Microsoft.Win32;
+using Timer = System.Windows.Forms.Timer;
+
+namespace JqbClipboard
+{
+    /// <summary>托盘程序主体：串起剪贴板监听、热键、面板与持久化。</summary>
+    internal sealed class TrayApp : ApplicationContext
+    {
+        private const string RunKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
+        private const string RunValueName = "JqbClipboard";
+
+        private readonly AppSettings _settings;
+        private readonly HistoryStore _store;
+        private readonly MessageWindow _messages;
+        private readonly HistoryForm _form;
+        private readonly NotifyIcon _tray;
+        private readonly Timer _saveTimer;
+        private readonly Timer _restoreTimer;
+        private readonly ToolStripMenuItem _autoStartItem;
+        private readonly ToolStripMenuItem _restoreItem;
+        private readonly Icon _icon;
+
+        private IntPtr _pasteTarget;
+        private bool _ignoreNextClipboard;
+        private string _savedClipboardText;
+        private bool _disposed;
+
+        public bool HotkeyRegistered
+        {
+            get { return _messages.HotkeyRegistered; }
+        }
+
+        public bool ClipboardListening
+        {
+            get { return _messages.ClipboardListening; }
+        }
+
+        public HistoryForm Panel
+        {
+            get { return _form; }
+        }
+
+        public string HotkeyError { get; private set; }
+
+        public TrayApp()
+        {
+            _settings = AppSettings.Load();
+
+            _store = new HistoryStore(_settings.MaxItems);
+            LoadHistory();
+
+            _messages = new MessageWindow();
+            _messages.ClipboardChanged += OnClipboardChanged;
+            _messages.HotkeyPressed += delegate { TogglePanel(); };
+            HotkeyError = string.Empty;
+
+            if (!_messages.StartClipboardListener())
+            {
+                HotkeyError = "剪贴板监听启动失败";
+            }
+
+            HotkeyConfig hotkey;
+            if (!HotkeyConfig.TryParse(_settings.Hotkey, out hotkey))
+            {
+                hotkey = HotkeyConfig.Default;
+            }
+            int errorCode;
+            if (!_messages.RegisterHotkey(hotkey, out errorCode))
+            {
+                HotkeyError = "热键 " + hotkey.Text + " 注册失败：" + MessageWindow.DescribeHotkeyError(errorCode);
+            }
+
+            _form = new HistoryForm(_store, PasteItem);
+
+            _saveTimer = new Timer();
+            _saveTimer.Interval = 1200;
+            _saveTimer.Tick += delegate
+            {
+                _saveTimer.Stop();
+                SaveHistory();
+            };
+
+            _restoreTimer = new Timer();
+            _restoreTimer.Interval = 700;
+            _restoreTimer.Tick += delegate
+            {
+                _restoreTimer.Stop();
+                if (_savedClipboardText != null)
+                {
+                    _ignoreNextClipboard = true;
+                    WriteClipboardText(_savedClipboardText);
+                    _savedClipboardText = null;
+                }
+            };
+
+            _icon = CreateTrayIcon();
+            _autoStartItem = new ToolStripMenuItem("开机自启");
+            _restoreItem = new ToolStripMenuItem("粘贴后还原剪贴板");
+
+            _tray = new NotifyIcon();
+            _tray.Icon = _icon;
+            _tray.Text = "Jqb 剪贴板历史";
+            _tray.Visible = true;
+            _tray.ContextMenuStrip = BuildMenu();
+            _tray.DoubleClick += delegate { TogglePanel(); };
+
+            if (!string.IsNullOrEmpty(HotkeyError))
+            {
+                _tray.BalloonTipTitle = "Jqb 剪贴板历史";
+                _tray.BalloonTipText = HotkeyError;
+                _tray.ShowBalloonTip(5000);
+            }
+        }
+
+        /// <summary>热键被占用时，给用户一个可用的替代热键。</summary>
+        public bool TryRegisterHotkey(string text)
+        {
+            HotkeyConfig config;
+            if (!HotkeyConfig.TryParse(text, out config))
+            {
+                return false;
+            }
+            int errorCode;
+            if (!_messages.RegisterHotkey(config, out errorCode))
+            {
+                HotkeyError = "热键 " + text + " 注册失败：" + MessageWindow.DescribeHotkeyError(errorCode);
+                return false;
+            }
+            _settings.Hotkey = text;
+            _settings.Save();
+            return true;
+        }
+
+        public void TogglePanel()
+        {
+            if (_form.Visible)
+            {
+                _form.HidePanel();
+                return;
+            }
+
+            _pasteTarget = NativeMethods.GetForegroundWindow();
+            _form.ShowPanel();
+        }
+
+        /// <summary>供冒烟测试使用：不依赖热键直接把面板显示出来。</summary>
+        public void ShowPanelForTest()
+        {
+            _pasteTarget = IntPtr.Zero;
+            _form.ShowPanel();
+        }
+
+        private void OnClipboardChanged(object sender, EventArgs e)
+        {
+            if (_ignoreNextClipboard)
+            {
+                _ignoreNextClipboard = false;
+                return;
+            }
+
+            string text = ReadClipboardText();
+            if (string.IsNullOrEmpty(text))
+            {
+                return;
+            }
+
+            ClipItem item = _store.Add(text);
+            if (item != null)
+            {
+                _saveTimer.Stop();
+                _saveTimer.Start();
+            }
+        }
+
+        private void PasteItem(ClipItem item)
+        {
+            if (item == null)
+            {
+                return;
+            }
+
+            IntPtr target = _pasteTarget != IntPtr.Zero ? _pasteTarget : NativeMethods.GetForegroundWindow();
+            string previous = null;
+            if (_settings.RestoreClipboardAfterPaste)
+            {
+                previous = ReadClipboardText();
+            }
+
+            _ignoreNextClipboard = true;
+            if (!WriteClipboardText(item.Text))
+            {
+                _ignoreNextClipboard = false;
+                return;
+            }
+
+            if (target != IntPtr.Zero)
+            {
+                NativeMethods.SetForegroundWindow(target);
+                Thread.Sleep(30);
+            }
+            NativeMethods.SendPasteKeystroke();
+
+            if (_settings.RestoreClipboardAfterPaste && previous != null)
+            {
+                _savedClipboardText = previous;
+                _restoreTimer.Stop();
+                _restoreTimer.Start();
+            }
+        }
+
+        private ContextMenuStrip BuildMenu()
+        {
+            ContextMenuStrip menu = new ContextMenuStrip();
+
+            ToolStripMenuItem show = new ToolStripMenuItem("显示历史");
+            show.Click += delegate { TogglePanel(); };
+            menu.Items.Add(show);
+
+            menu.Items.Add(new ToolStripSeparator());
+
+            _autoStartItem.CheckOnClick = true;
+            _autoStartItem.Checked = IsAutoStartEnabled();
+            _autoStartItem.Click += delegate { SetAutoStart(_autoStartItem.Checked); };
+            menu.Items.Add(_autoStartItem);
+
+            _restoreItem.CheckOnClick = true;
+            _restoreItem.Checked = _settings.RestoreClipboardAfterPaste;
+            _restoreItem.Click += delegate
+            {
+                _settings.RestoreClipboardAfterPaste = _restoreItem.Checked;
+                _settings.Save();
+            };
+            menu.Items.Add(_restoreItem);
+
+            ToolStripMenuItem clear = new ToolStripMenuItem("清空未置顶历史");
+            clear.Click += delegate
+            {
+                if (MessageBox.Show("确定清空所有未置顶的历史记录吗？", "Jqb 剪贴板历史", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) == DialogResult.OK)
+                {
+                    _store.ClearUnpinned();
+                    SaveHistory();
+                }
+            };
+            menu.Items.Add(clear);
+
+            ToolStripMenuItem openData = new ToolStripMenuItem("打开数据目录");
+            openData.Click += delegate
+            {
+                try
+                {
+                    Directory.CreateDirectory(AppSettings.DataDirectory);
+                    System.Diagnostics.Process.Start("explorer.exe", AppSettings.DataDirectory);
+                }
+                catch (Exception)
+                {
+                }
+            };
+            menu.Items.Add(openData);
+
+            menu.Items.Add(new ToolStripSeparator());
+
+            ToolStripMenuItem exit = new ToolStripMenuItem("退出");
+            exit.Click += delegate { ExitThread(); };
+            menu.Items.Add(exit);
+
+            return menu;
+        }
+
+        private void LoadHistory()
+        {
+            try
+            {
+                if (File.Exists(AppSettings.HistoryFile))
+                {
+                    string json = File.ReadAllText(AppSettings.HistoryFile, Encoding.UTF8);
+                    List<ClipItem> items = JsonStorage.Deserialize<List<ClipItem>>(json);
+                    _store.ReplaceAll(items);
+                }
+            }
+            catch (Exception)
+            {
+                // 历史文件损坏时忽略，保留空历史继续运行。
+            }
+        }
+
+        private void SaveHistory()
+        {
+            try
+            {
+                Directory.CreateDirectory(AppSettings.DataDirectory);
+                File.WriteAllText(AppSettings.HistoryFile, JsonStorage.Serialize(new List<ClipItem>(_store.Items)), new UTF8Encoding(false));
+            }
+            catch (Exception)
+            {
+            }
+        }
+
+        private static string ReadClipboardText()
+        {
+            for (int attempt = 0; attempt < 5; attempt++)
+            {
+                try
+                {
+                    if (Clipboard.ContainsText())
+                    {
+                        return Clipboard.GetText();
+                    }
+                    return null;
+                }
+                catch (Exception)
+                {
+                    Thread.Sleep(40);
+                }
+            }
+            return null;
+        }
+
+        private static bool WriteClipboardText(string text)
+        {
+            if (text == null)
+            {
+                return false;
+            }
+            for (int attempt = 0; attempt < 5; attempt++)
+            {
+                try
+                {
+                    Clipboard.SetText(text);
+                    return true;
+                }
+                catch (Exception)
+                {
+                    Thread.Sleep(40);
+                }
+            }
+            return false;
+        }
+
+        private static bool IsAutoStartEnabled()
+        {
+            try
+            {
+                using (RegistryKey key = Registry.CurrentUser.OpenSubKey(RunKeyPath, false))
+                {
+                    if (key == null)
+                    {
+                        return false;
+                    }
+                    return key.GetValue(RunValueName) != null;
+                }
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+        }
+
+        private void SetAutoStart(bool enabled)
+        {
+            try
+            {
+                using (RegistryKey key = Registry.CurrentUser.OpenSubKey(RunKeyPath, true))
+                {
+                    if (key == null)
+                    {
+                        return;
+                    }
+                    if (enabled)
+                    {
+                        key.SetValue(RunValueName, "\"" + Application.ExecutablePath + "\"");
+                    }
+                    else
+                    {
+                        key.DeleteValue(RunValueName, false);
+                    }
+                }
+                _settings.StartWithWindows = enabled;
+                _settings.Save();
+            }
+            catch (Exception)
+            {
+                _autoStartItem.Checked = IsAutoStartEnabled();
+            }
+        }
+
+        private static Icon CreateTrayIcon()
+        {
+            Bitmap bitmap = new Bitmap(32, 32);
+            using (Graphics graphics = Graphics.FromImage(bitmap))
+            {
+                graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                graphics.Clear(Color.Transparent);
+                using (SolidBrush background = new SolidBrush(Color.FromArgb(46, 110, 220)))
+                {
+                    graphics.FillRectangle(background, 0, 0, 32, 32);
+                }
+                using (Font font = new Font("Segoe UI", 19F, FontStyle.Bold, GraphicsUnit.Pixel))
+                using (SolidBrush foreground = new SolidBrush(Color.White))
+                using (StringFormat format = new StringFormat())
+                {
+                    format.Alignment = StringAlignment.Center;
+                    format.LineAlignment = StringAlignment.Center;
+                    graphics.DrawString("J", font, foreground, new RectangleF(0, 0, 32, 32), format);
+                }
+            }
+
+            IntPtr handle = bitmap.GetHicon();
+            Icon icon = Icon.FromHandle(handle);
+            bitmap.Dispose();
+            return icon;
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing && !_disposed)
+            {
+                _disposed = true;
+                _saveTimer.Stop();
+                _restoreTimer.Stop();
+                SaveHistory();
+                _tray.Visible = false;
+                _tray.Dispose();
+                _form.Dispose();
+                _messages.Dispose();
+                _saveTimer.Dispose();
+                _restoreTimer.Dispose();
+                _icon.Dispose();
+            }
+            base.Dispose(disposing);
+        }
+    }
+}
