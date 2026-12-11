@@ -254,10 +254,18 @@ namespace JqbClipboard
                 return;
             }
 
-            HidePanel();
-            if (_onActivate != null)
+            // 先让粘贴流程把焦点切回原窗口，再隐藏面板；
+            // 顺序反了会让本进程失去前台权限，导致 Ctrl+V 落到别的窗口。
+            try
             {
-                _onActivate(item);
+                if (_onActivate != null)
+                {
+                    _onActivate(item);
+                }
+            }
+            finally
+            {
+                HidePanel();
             }
         }
 

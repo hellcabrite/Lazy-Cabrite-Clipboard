@@ -33,6 +33,7 @@ namespace JqbClipboard
         private IntPtr _pasteTarget;
         private bool _ignoreNextClipboard;
         private string _savedClipboardText;
+        private string _pastedText;
         private bool _disposed;
 
         public bool HotkeyRegistered
@@ -98,16 +99,21 @@ namespace JqbClipboard
             };
 
             _restoreTimer = new Timer();
-            _restoreTimer.Interval = 700;
+            _restoreTimer.Interval = 900;
             _restoreTimer.Tick += delegate
             {
                 _restoreTimer.Stop();
                 if (_savedClipboardText != null)
                 {
-                    _ignoreNextClipboard = true;
-                    WriteClipboardText(_savedClipboardText);
-                    _savedClipboardText = null;
+                    string current = ReadClipboardText();
+                    if (PasteRestorePolicy.ShouldRestore(current, _pastedText))
+                    {
+                        _ignoreNextClipboard = true;
+                        WriteClipboardText(_savedClipboardText);
+                    }
                 }
+                _savedClipboardText = null;
+                _pastedText = null;
             };
 
             _icon = CreateTrayIcon();
@@ -197,6 +203,12 @@ namespace JqbClipboard
             }
 
             IntPtr target = _pasteTarget != IntPtr.Zero ? _pasteTarget : NativeMethods.GetForegroundWindow();
+            if (target == _form.Handle)
+            {
+                // 目标是自己面板时不发按键，免得把内容粘进搜索框。
+                return;
+            }
+
             string previous = null;
             if (_settings.RestoreClipboardAfterPaste)
             {
@@ -210,19 +222,75 @@ namespace JqbClipboard
                 return;
             }
 
-            if (target != IntPtr.Zero)
+            if (target != IntPtr.Zero && !BringToForeground(target, 500))
             {
-                NativeMethods.SetForegroundWindow(target);
-                Thread.Sleep(30);
+                // 切不回原窗口就放弃发送按键，避免粘到错误的位置；
+                // 此时剪贴板里是选中内容，用户可手动 Ctrl+V。
+                return;
             }
+
+            Thread.Sleep(40);
             NativeMethods.SendPasteKeystroke();
 
             if (_settings.RestoreClipboardAfterPaste && previous != null)
             {
                 _savedClipboardText = previous;
+                _pastedText = item.Text;
                 _restoreTimer.Stop();
                 _restoreTimer.Start();
             }
+        }
+
+        /// <summary>把目标窗口切到前台；直接调用被前台锁拒绝时，用 AttachThreadInput 兜底。</summary>
+        private static bool BringToForeground(IntPtr hwnd, int timeoutMs)
+        {
+            if (hwnd == IntPtr.Zero)
+            {
+                return false;
+            }
+            if (NativeMethods.GetForegroundWindow() == hwnd)
+            {
+                return true;
+            }
+
+            NativeMethods.SetForegroundWindow(hwnd);
+            if (WaitForForeground(hwnd, Math.Min(150, timeoutMs)))
+            {
+                return true;
+            }
+
+            uint targetThread = NativeMethods.GetWindowThreadProcessId(hwnd, IntPtr.Zero);
+            uint currentThread = NativeMethods.GetCurrentThreadId();
+            if (targetThread != 0 && targetThread != currentThread)
+            {
+                if (NativeMethods.AttachThreadInput(currentThread, targetThread, true))
+                {
+                    try
+                    {
+                        NativeMethods.SetForegroundWindow(hwnd);
+                    }
+                    finally
+                    {
+                        NativeMethods.AttachThreadInput(currentThread, targetThread, false);
+                    }
+                }
+            }
+            return WaitForForeground(hwnd, timeoutMs);
+        }
+
+        private static bool WaitForForeground(IntPtr hwnd, int timeoutMs)
+        {
+            int waited = 0;
+            while (waited < timeoutMs)
+            {
+                if (NativeMethods.GetForegroundWindow() == hwnd)
+                {
+                    return true;
+                }
+                Thread.Sleep(20);
+                waited += 20;
+            }
+            return NativeMethods.GetForegroundWindow() == hwnd;
         }
 
         private ContextMenuStrip BuildMenu()

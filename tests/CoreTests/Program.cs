@@ -154,6 +154,15 @@ namespace JqbClipboard.Tests
                 Check("截断生效", cut.Length <= 51 && cut.EndsWith("…"));
             });
 
+            Run("PasteRestorePolicy 只在剪贴板未被改动时还原", delegate
+            {
+                Check("内容仍是粘贴出去的就还原", PasteRestorePolicy.ShouldRestore("hello", "hello"));
+                Check("用户新复制了别的内容就不还原", !PasteRestorePolicy.ShouldRestore("other", "hello"));
+                Check("剪贴板为空时不还原", !PasteRestorePolicy.ShouldRestore(null, "hello"));
+                Check("粘贴内容为空时不还原", !PasteRestorePolicy.ShouldRestore("hello", null));
+                Check("大小写不同视为被改动", !PasteRestorePolicy.ShouldRestore("HELLO", "hello"));
+            });
+
             Console.WriteLine();
             Console.WriteLine("通过: " + _passed + "，失败: " + _failed);
             return _failed == 0 ? 0 : 1;

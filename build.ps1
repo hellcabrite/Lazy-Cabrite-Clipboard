@@ -1,11 +1,11 @@
-﻿#Requires -Version 5.1
+#Requires -Version 5.1
 <#
-    构建 JqbClipboard。
-    使用系统自带的 .NET Framework 4.8 编译器（csc.exe），无需安装任何 SDK。
+    Build JqbClipboard with the .NET Framework compiler bundled with Windows.
+    No .NET SDK required.
 
-    用法：
-        powershell -ExecutionPolicy Bypass -File build.ps1          # 只编译
-        powershell -ExecutionPolicy Bypass -File build.ps1 -Test    # 编译并跑测试
+    Usage:
+        powershell -ExecutionPolicy Bypass -File build.ps1
+        powershell -ExecutionPolicy Bypass -File build.ps1 -Test
 #>
 param(
     [switch]$Test
@@ -16,7 +16,7 @@ $ErrorActionPreference = 'Stop'
 $root = if ($PSScriptRoot) { $PSScriptRoot } else { Split-Path -Parent $MyInvocation.MyCommand.Path }
 $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 if (-not (Test-Path $csc)) {
-    throw "找不到 C# 编译器：$csc（需要 .NET Framework 4.x）"
+    throw "C# compiler not found: $csc (requires .NET Framework 4.x)"
 }
 $fw = Split-Path -Parent $csc
 $bin = Join-Path $root 'bin'
@@ -32,6 +32,7 @@ $coreFiles = @(
     'HistoryStore.cs'
     'HotkeyConfig.cs'
     'JsonStorage.cs'
+    'PasteRestorePolicy.cs'
 ) | ForEach-Object { Join-Path $coreDir $_ }
 
 $appFiles = @(
@@ -47,10 +48,10 @@ $testFiles = @(Join-Path $root 'tests\CoreTests\Program.cs')
 
 function Invoke-Csc {
     param([string[]]$Arguments, [string]$Label)
-    Write-Host "编译 $Label ..." -ForegroundColor Cyan
+    Write-Host "Compiling $Label ..." -ForegroundColor Cyan
     & $csc @Arguments
     if ($LASTEXITCODE -ne 0) {
-        throw "$Label 编译失败（exit $LASTEXITCODE）"
+        throw "$Label failed (exit $LASTEXITCODE)"
     }
 }
 
@@ -61,7 +62,7 @@ $coreArgs = @(
     "/r:$fw\System.Core.dll"
     "/r:$fw\System.Web.Extensions.dll"
 ) + $coreFiles
-Invoke-Csc -Arguments $coreArgs -Label '核心库 JqbClipboard.Core.dll'
+Invoke-Csc -Arguments $coreArgs -Label 'core library JqbClipboard.Core.dll'
 
 $appArgs = @(
     '/nologo', '/target:winexe', '/optimize+', '/warn:4'
@@ -72,7 +73,7 @@ $appArgs = @(
     "/r:$fw\System.Windows.Forms.dll"
     "/r:$coreOut"
 ) + $appFiles
-Invoke-Csc -Arguments $appArgs -Label '主程序 JqbClipboard.exe'
+Invoke-Csc -Arguments $appArgs -Label 'app JqbClipboard.exe'
 
 $testArgs = @(
     '/nologo', '/target:exe', '/optimize-', '/warn:4'
@@ -81,20 +82,20 @@ $testArgs = @(
     "/r:$fw\System.Core.dll"
     "/r:$coreOut"
 ) + $testFiles
-Invoke-Csc -Arguments $testArgs -Label '测试 CoreTests.exe'
+Invoke-Csc -Arguments $testArgs -Label 'tests CoreTests.exe'
 
 Write-Host ""
-Write-Host "构建完成：" -ForegroundColor Green
+Write-Host "Build finished:" -ForegroundColor Green
 Write-Host "  $appOut"
 Write-Host "  $testsOut"
 
 if ($Test) {
     Write-Host ""
-    Write-Host "运行测试 ..." -ForegroundColor Cyan
+    Write-Host "Running tests ..." -ForegroundColor Cyan
     & $testsOut
     $code = $LASTEXITCODE
     if ($code -ne 0) {
-        throw "测试未通过（exit $code）"
+        throw "Tests failed (exit $code)"
     }
-    Write-Host "测试全部通过。" -ForegroundColor Green
+    Write-Host "All tests passed." -ForegroundColor Green
 }
