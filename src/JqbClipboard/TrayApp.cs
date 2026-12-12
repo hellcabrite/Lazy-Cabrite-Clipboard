@@ -37,6 +37,7 @@ namespace JqbClipboard
         private readonly Dictionary<string, DateTime> _selfWrites = new Dictionary<string, DateTime>(StringComparer.Ordinal);
         private string _savedClipboardText;
         private string _pastedText;
+        private string _quickHotkeyNote;
         private bool _disposed;
 
         public bool HotkeyRegistered
@@ -96,6 +97,7 @@ namespace JqbClipboard
             List<string> quickFailures = RegisterQuickHotkeys();
 
             _form = new HistoryForm(_store, PasteItem);
+            _form.QuickPasteHint = BuildQuickHint();
 
             _saveTimer = new Timer();
             _saveTimer.Interval = 1200;
@@ -143,6 +145,10 @@ namespace JqbClipboard
             if (quickFailures.Count > 0)
             {
                 ShowBalloon("部分快捷热键没注册上", string.Join("；", quickFailures.ToArray()) + "。可在设置里换一个组合键。", 8000);
+            }
+            else if (!string.IsNullOrEmpty(_quickHotkeyNote))
+            {
+                ShowBalloon("快捷热键已自动调整", _quickHotkeyNote, 8000);
             }
 
             if (SecurityHelper.IsRestricted())
@@ -211,12 +217,92 @@ namespace JqbClipboard
         /// <summary>注册/重注册 9 个「贴最新第 N 条」热键，返回失败说明。</summary>
         private List<string> RegisterQuickHotkeys()
         {
-            List<string> failures = new List<string>();
             _messages.UnregisterQuickHotkeys();
+            _quickHotkeyNote = null;
 
             string[] hotkeys = QuickPasteHotkeys.Normalize(_settings.QuickPasteHotkeys);
-            _settings.QuickPasteHotkeys = hotkeys;
+            List<string> failures = TryRegisterQuickSet(hotkeys);
 
+            // 默认的 Shift+Alt+1~9 很容易和别的软件撞车（输入法、有道云笔记等）。
+            // 全是默认值的情况下整体换一组修饰键重试，免得用户开箱就有一半按了没反应。
+            if (failures.Count > 0 && IsAllQuickDefaults(hotkeys))
+            {
+                uint[][] candidates = new uint[][]
+                {
+                    new uint[] { HotkeyConfig.ModControl, HotkeyConfig.ModAlt },
+                    new uint[] { HotkeyConfig.ModControl, HotkeyConfig.ModShift },
+                    new uint[] { HotkeyConfig.ModAlt, HotkeyConfig.ModShift }
+                };
+
+                foreach (uint[] mods in candidates)
+                {
+                    uint combined = 0;
+                    foreach (uint mod in mods)
+                    {
+                        combined |= mod;
+                    }
+
+                    string[] candidate = new string[hotkeys.Length];
+                    bool composed = true;
+                    for (int i = 0; i < candidate.Length; i++)
+                    {
+                        candidate[i] = HotkeyConfig.Compose(combined, (uint)(0x30 + i + 1));
+                        if (candidate[i] == null)
+                        {
+                            composed = false;
+                            break;
+                        }
+                    }
+                    if (!composed)
+                    {
+                        continue;
+                    }
+
+                    _messages.UnregisterQuickHotkeys();
+                    if (TryRegisterQuickSet(candidate).Count == 0)
+                    {
+                        hotkeys = candidate;
+                        failures.Clear();
+                        _quickHotkeyNote = "默认的 Shift+Alt+1~9 被其它程序占用，已整体改用 "
+                            + HotkeyConfig.FormatModifiers(combined) + "+1~9，可在设置里修改。";
+                        break;
+                    }
+                }
+
+                if (failures.Count > 0)
+                {
+                    // 兜底方案也没成，退回用户原来的配置继续报告失败。
+                    _messages.UnregisterQuickHotkeys();
+                    failures = TryRegisterQuickSet(hotkeys);
+                }
+            }
+
+            bool changed = false;
+            for (int i = 0; i < hotkeys.Length; i++)
+            {
+                if (_settings.QuickPasteHotkeys == null || i >= _settings.QuickPasteHotkeys.Length
+                    || !string.Equals(_settings.QuickPasteHotkeys[i], hotkeys[i], StringComparison.Ordinal))
+                {
+                    changed = true;
+                    break;
+                }
+            }
+            _settings.QuickPasteHotkeys = hotkeys;
+            if (changed && _persist)
+            {
+                _settings.Save();
+            }
+
+            LogPaste("quick hotkeys ok=" + (hotkeys.Length - failures.Count) + "/" + hotkeys.Length
+                + " using=" + string.Join(",", hotkeys)
+                + (_quickHotkeyNote != null ? " note=" + _quickHotkeyNote : string.Empty)
+                + (failures.Count > 0 ? " fail=" + string.Join(";", failures.ToArray()) : string.Empty));
+            return failures;
+        }
+
+        private List<string> TryRegisterQuickSet(string[] hotkeys)
+        {
+            List<string> failures = new List<string>();
             for (int i = 0; i < hotkeys.Length; i++)
             {
                 HotkeyConfig config;
@@ -232,10 +318,41 @@ namespace JqbClipboard
                     failures.Add("第 " + (i + 1) + " 条 " + hotkeys[i] + " " + MessageWindow.DescribeHotkeyError(errorCode));
                 }
             }
-
-            LogPaste("quick hotkeys ok=" + (hotkeys.Length - failures.Count) + "/" + hotkeys.Length
-                + (failures.Count > 0 ? " fail=" + string.Join(";", failures.ToArray()) : string.Empty));
             return failures;
+        }
+
+        private static bool IsAllQuickDefaults(string[] hotkeys)
+        {
+            for (int i = 0; i < hotkeys.Length; i++)
+            {
+                if (!string.Equals(hotkeys[i], QuickPasteHotkeys.Default(i + 1), StringComparison.OrdinalIgnoreCase))
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        /// <summary>状态栏那句「1-9 = 什么」，跟着实际生效的组合键走。</summary>
+        private string BuildQuickHint()
+        {
+            string[] keys = QuickPasteHotkeys.Normalize(_settings.QuickPasteHotkeys);
+            HotkeyConfig first;
+            if (!HotkeyConfig.TryParse(keys[0], out first))
+            {
+                return "1-9 = 快捷粘贴";
+            }
+            for (int i = 1; i < keys.Length; i++)
+            {
+                HotkeyConfig current;
+                if (!HotkeyConfig.TryParse(keys[i], out current)
+                    || current.Modifiers != first.Modifiers
+                    || current.VirtualKey != (uint)(0x30 + i + 1))
+                {
+                    return "1-9 = 快捷粘贴";
+                }
+            }
+            return "1-9 = " + HotkeyConfig.FormatModifiers(first.Modifiers) + "+数字";
         }
 
         /// <summary>按下「贴第 N 条」热键：直接粘到当前前台窗口，不弹面板。</summary>
@@ -655,6 +772,7 @@ namespace JqbClipboard
             _settings.QuickPasteHotkeys = QuickPasteHotkeys.Normalize(form.QuickHotkeysValue);
             _settings.MoveToTopOnPaste = form.MoveToTopValue;
             List<string> quickFailures = RegisterQuickHotkeys();
+            _form.QuickPasteHint = BuildQuickHint();
             if (quickFailures.Count > 0)
             {
                 MessageBox.Show(

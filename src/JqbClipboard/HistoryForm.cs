@@ -16,6 +16,7 @@ namespace JqbClipboard
         private static readonly Color Accent = Color.FromArgb(64, 140, 240);
         private static readonly Color PrimaryText = Color.FromArgb(236, 236, 236);
         private static readonly Color SecondaryText = Color.FromArgb(148, 148, 148);
+        private static readonly Color SlotText = Color.FromArgb(112, 112, 112);
 
         private readonly HistoryStore _store;
         private readonly Action<ClipItem> _onActivate;
@@ -28,12 +29,17 @@ namespace JqbClipboard
         private readonly Font _titleFont;
         private readonly Font _subFont;
         private readonly Font _searchFont;
+        private readonly Font _slotFont;
 
         private readonly List<ClipItem> _view = new List<ClipItem>();
         private bool _suppressFilter;
 
+        /// <summary>状态栏里那句「1-9 = 什么」，由主程序按实际注册成功的组合键设置。</summary>
+        public string QuickPasteHint { get; set; }
+
         public HistoryForm(HistoryStore store, Action<ClipItem> onActivate)
         {
+            QuickPasteHint = "1-9 = 快捷粘贴";
             if (store == null)
             {
                 throw new ArgumentNullException("store");
@@ -44,6 +50,7 @@ namespace JqbClipboard
             _titleFont = new Font("Microsoft YaHei UI", 10F, FontStyle.Regular, GraphicsUnit.Point);
             _subFont = new Font("Microsoft YaHei UI", 8.5F, FontStyle.Regular, GraphicsUnit.Point);
             _searchFont = new Font("Microsoft YaHei UI", 11F, FontStyle.Regular, GraphicsUnit.Point);
+            _slotFont = new Font("Microsoft YaHei UI", 8F, FontStyle.Regular, GraphicsUnit.Point);
 
             Text = "Jqb 剪贴板历史";
             Icon = AppIcon.Load();
@@ -65,7 +72,7 @@ namespace JqbClipboard
             _status.TextAlign = ContentAlignment.MiddleLeft;
             _status.Padding = new Padding(12, 0, 12, 0);
             _status.Font = _subFont;
-            _status.Text = "↑↓ 选择 · Enter 粘贴 · Del 删除 · Ctrl+P 置顶 · Esc 关闭";
+            _status.Text = BuildStatusText();
 
             _searchHost = new Panel();
             _searchHost.Dock = DockStyle.Top;
@@ -211,8 +218,16 @@ namespace JqbClipboard
 
         private void UpdateStatus()
         {
-            string hint = "↑↓ 选择 · Enter 粘贴 · Del 删除 · Ctrl+P 置顶 · Esc 关闭";
-            _status.Text = hint + "        共 " + _view.Count + " 条 / 历史 " + _store.Count + " 条";
+            _status.Text = BuildStatusText();
+        }
+
+        private string BuildStatusText()
+        {
+            string baseText = "Enter 粘贴 · Del 删除 · Ctrl+P 置顶 · Esc 关闭 · " + QuickPasteHint;
+            string count = _view.Count == _store.Count
+                ? "共 " + _store.Count + " 条"
+                : "显示 " + _view.Count + " 条 / 共 " + _store.Count + " 条";
+            return baseText + "        " + count;
         }
 
         private void SelectIndex(int index)
@@ -337,9 +352,23 @@ namespace JqbClipboard
                 e.Graphics.FillRectangle(background, e.Bounds);
             }
 
-            Rectangle titleRect = new Rectangle(e.Bounds.X + 12, e.Bounds.Y + 6, e.Bounds.Width - 24, 22);
-            Rectangle subRect = new Rectangle(e.Bounds.X + 12, e.Bounds.Y + 26, e.Bounds.Width - 24, 18);
+            Rectangle titleRect = new Rectangle(e.Bounds.X + 28, e.Bounds.Y + 6, e.Bounds.Width - 40, 22);
+            Rectangle subRect = new Rectangle(e.Bounds.X + 28, e.Bounds.Y + 26, e.Bounds.Width - 40, 18);
             const TextFormatFlags flags = TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter;
+
+            // 前 9 条在左边空白处标上序号，对应 Shift+Alt+1~9 的快捷粘贴。
+            int slot = QuickSlotOf(item);
+            if (slot > 0)
+            {
+                Rectangle slotRect = new Rectangle(e.Bounds.X + 4, e.Bounds.Y + 5, 16, 20);
+                TextRenderer.DrawText(
+                    e.Graphics,
+                    slot.ToString(),
+                    _slotFont,
+                    slotRect,
+                    selected ? PrimaryText : SlotText,
+                    TextFormatFlags.NoPrefix | TextFormatFlags.Right | TextFormatFlags.VerticalCenter);
+            }
 
             TextRenderer.DrawText(e.Graphics, item.Preview, _titleFont, titleRect, PrimaryText, flags);
 
@@ -358,6 +387,23 @@ namespace JqbClipboard
             {
                 e.Graphics.DrawRectangle(pen, 0, 0, Width - 1, Height - 1);
             }
+        }
+
+        /// <summary>
+        /// 这条记录排在整份历史的第几位；只有前 9 位返回 1~9（对应快捷粘贴槽位），其余返回 0。
+        /// 用整份历史而不是过滤后的视图，搜索结果里标的号才和真正会粘出去的那条一致。
+        /// </summary>
+        private int QuickSlotOf(ClipItem item)
+        {
+            IList<ClipItem> all = _store.Items;
+            for (int i = 0; i < all.Count && i < QuickPasteHotkeys.Count; i++)
+            {
+                if (ReferenceEquals(all[i], item))
+                {
+                    return i + 1;
+                }
+            }
+            return 0;
         }
 
         private static string RelativeTime(DateTime createdUtc)
@@ -393,6 +439,7 @@ namespace JqbClipboard
                 _titleFont.Dispose();
                 _subFont.Dispose();
                 _searchFont.Dispose();
+                _slotFont.Dispose();
             }
             base.Dispose(disposing);
         }
