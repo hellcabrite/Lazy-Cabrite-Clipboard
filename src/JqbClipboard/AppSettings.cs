@@ -13,12 +13,20 @@ namespace JqbClipboard
         public bool RestoreClipboardAfterPaste { get; set; }
         public bool StartWithWindows { get; set; }
 
+        /// <summary>「贴最新第 N 条」的 9 个全局热键，顺序对应第 1…9 条。</summary>
+        public string[] QuickPasteHotkeys { get; set; }
+
+        /// <summary>粘贴后把该条记录提到列表顶部；默认关，保持原位置。</summary>
+        public bool MoveToTopOnPaste { get; set; }
+
         public AppSettings()
         {
             MaxItems = 200;
             Hotkey = "Ctrl+`";
             RestoreClipboardAfterPaste = true;
             StartWithWindows = false;
+            QuickPasteHotkeys = Core.QuickPasteHotkeys.CreateDefaults();
+            MoveToTopOnPaste = false;
         }
 
         public static string DataDirectory
@@ -103,6 +111,8 @@ namespace JqbClipboard
             {
                 Hotkey = "Ctrl+`";
             }
+
+            QuickPasteHotkeys = Core.QuickPasteHotkeys.Normalize(QuickPasteHotkeys);
         }
     }
 }

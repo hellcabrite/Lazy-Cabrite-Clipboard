@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using JqbClipboard.Core;
@@ -7,21 +8,26 @@ namespace JqbClipboard
 {
     /// <summary>
     /// 一个不可见的消息窗口：同时承载剪贴板监听（WM_CLIPBOARDUPDATE）和全局热键（WM_HOTKEY）。
+    /// 热键分两类：HotkeyId 呼出面板，QuickHotkeyIdBase + n 对应「贴最新第 n 条」。
     /// </summary>
     internal sealed class MessageWindow : NativeWindow, IDisposable
     {
         public const int HotkeyId = 0x4A51;
+        public const int QuickHotkeyIdBase = 0x4A60;
         private const int HotkeyAlreadyRegistered = 1409;
 
+        private readonly Dictionary<int, bool> _registered = new Dictionary<int, bool>();
         private bool _clipboardListening;
-        private bool _hotkeyRegistered;
 
         public event EventHandler ClipboardChanged;
         public event EventHandler HotkeyPressed;
 
+        /// <summary>参数是槽位序号 1…9。</summary>
+        public event Action<int> QuickPastePressed;
+
         public bool HotkeyRegistered
         {
-            get { return _hotkeyRegistered; }
+            get { return _registered.ContainsKey(HotkeyId); }
         }
 
         public bool ClipboardListening
@@ -46,7 +52,13 @@ namespace JqbClipboard
             return _clipboardListening;
         }
 
+        /// <summary>注册呼出面板的热键（旧的会被顶掉）。</summary>
         public bool RegisterHotkey(HotkeyConfig config, out int win32Error)
+        {
+            return RegisterHotkey(HotkeyId, config, out win32Error);
+        }
+
+        public bool RegisterHotkey(int id, HotkeyConfig config, out int win32Error)
         {
             win32Error = 0;
             if (config == null)
@@ -54,27 +66,45 @@ namespace JqbClipboard
                 win32Error = -1;
                 return false;
             }
-            if (_hotkeyRegistered)
+            if (_registered.ContainsKey(id))
             {
-                UnregisterHotkey();
+                UnregisterHotkey(id);
             }
-            if (NativeMethods.RegisterHotKey(Handle, HotkeyId, config.Modifiers | HotkeyConfig.ModNoRepeat, config.VirtualKey))
+            if (NativeMethods.RegisterHotKey(Handle, id, config.Modifiers | HotkeyConfig.ModNoRepeat, config.VirtualKey))
             {
-                _hotkeyRegistered = true;
+                _registered[id] = true;
                 return true;
             }
             win32Error = Marshal.GetLastWin32Error();
             return false;
         }
 
-        public void UnregisterHotkey()
+        public void UnregisterHotkey(int id)
         {
-            if (!_hotkeyRegistered)
+            if (!_registered.ContainsKey(id))
             {
                 return;
             }
-            NativeMethods.UnregisterHotKey(Handle, HotkeyId);
-            _hotkeyRegistered = false;
+            NativeMethods.UnregisterHotKey(Handle, id);
+            _registered.Remove(id);
+        }
+
+        public void UnregisterHotkey()
+        {
+            UnregisterHotkey(HotkeyId);
+        }
+
+        /// <summary>注销所有「贴第 N 条」的热键，重新注册前先清干净。</summary>
+        public void UnregisterQuickHotkeys()
+        {
+            List<int> ids = new List<int>(_registered.Keys);
+            foreach (int id in ids)
+            {
+                if (id >= QuickHotkeyIdBase && id < QuickHotkeyIdBase + 100)
+                {
+                    UnregisterHotkey(id);
+                }
+            }
         }
 
         protected override void WndProc(ref Message m)
@@ -87,12 +117,24 @@ namespace JqbClipboard
                     handler(this, EventArgs.Empty);
                 }
             }
-            else if (m.Msg == NativeMethods.WM_HOTKEY && m.WParam.ToInt32() == HotkeyId)
+            else if (m.Msg == NativeMethods.WM_HOTKEY)
             {
-                EventHandler handler = HotkeyPressed;
-                if (handler != null)
+                int id = m.WParam.ToInt32();
+                if (id == HotkeyId)
                 {
-                    handler(this, EventArgs.Empty);
+                    EventHandler handler = HotkeyPressed;
+                    if (handler != null)
+                    {
+                        handler(this, EventArgs.Empty);
+                    }
+                }
+                else if (id >= QuickHotkeyIdBase && id < QuickHotkeyIdBase + 100)
+                {
+                    Action<int> handler = QuickPastePressed;
+                    if (handler != null)
+                    {
+                        handler(id - QuickHotkeyIdBase + 1);
+                    }
                 }
             }
             base.WndProc(ref m);
@@ -105,7 +147,11 @@ namespace JqbClipboard
                 NativeMethods.RemoveClipboardFormatListener(Handle);
                 _clipboardListening = false;
             }
-            UnregisterHotkey();
+            List<int> ids = new List<int>(_registered.Keys);
+            foreach (int id in ids)
+            {
+                UnregisterHotkey(id);
+            }
             if (Handle != IntPtr.Zero)
             {
                 DestroyHandle();

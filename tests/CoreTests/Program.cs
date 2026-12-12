@@ -280,6 +280,72 @@ namespace JqbClipboard.Tests
                 Check("是 json", name.EndsWith(".json"));
             });
 
+            Run("HistoryStore.ItemAt 按显示顺序取记录", delegate
+            {
+                HistoryStore store = new HistoryStore(10);
+                store.Add("第一");
+                store.Add("第二");
+                ClipItem second = store.Items[0];
+                store.TogglePin(second.Id);
+                Check("第 1 条是置顶项", store.ItemAt(0).Text == "第二");
+                Check("第 2 条是普通项", store.ItemAt(1).Text == "第一");
+                Check("越界返回 null", store.ItemAt(2) == null);
+                Check("负数返回 null", store.ItemAt(-1) == null);
+            });
+
+            Run("HistoryStore.MoveToTop 提到本区顶部", delegate
+            {
+                HistoryStore store = new HistoryStore(10);
+                store.Add("a");
+                store.Add("b");
+                store.Add("c");
+                ClipItem pinned = store.Items[0];
+                store.TogglePin(pinned.Id); // c 置顶
+
+                store.Add("d");
+                Check("普通区顺序 d,b,a", store.Items[1].Text == "d");
+
+                bool moved = store.MoveToTop(store.ItemAt(3).Id); // a
+                Check("移动成功", moved);
+                Check("置顶项仍在最前", store.Items[0].Text == "c");
+                Check("a 到普通区顶部", store.Items[1].Text == "a");
+                Check("不存在的 id 返回 false", !store.MoveToTop("no-such-id"));
+            });
+
+            Run("HotkeyConfig 由按键拼出标准写法", delegate
+            {
+                uint combo = HotkeyConfig.ModShift | HotkeyConfig.ModAlt;
+                Check("1 键拼成 Shift+Alt+1", HotkeyConfig.Compose(combo, 0x31) == "Shift+Alt+1");
+                Check("字母键", HotkeyConfig.Compose(HotkeyConfig.ModControl, 0x56) == "Ctrl+V");
+                Check("波浪键是反引号", HotkeyConfig.Compose(HotkeyConfig.ModControl, 0xC0) == "Ctrl+`");
+                Check("F 键", HotkeyConfig.Compose(HotkeyConfig.ModWin, 0x75) == "Win+F6");
+                Check("小键盘", HotkeyConfig.Compose(HotkeyConfig.ModAlt, 0x61) == "Alt+NumPad1");
+                Check("没有修饰键不成立", HotkeyConfig.Compose(0, 0x41) == null);
+                Check("不认识的键返回 null", HotkeyConfig.Compose(HotkeyConfig.ModAlt, 0x00) == null);
+
+                HotkeyConfig parsed;
+                Check("拼出来的能再解析回去", HotkeyConfig.TryCreate(combo, 0x39, out parsed) && parsed.Text == "Shift+Alt+9" && parsed.VirtualKey == 0x39);
+                Check("缺修饰键解析失败", !HotkeyConfig.TryCreate(0, 0x39, out parsed));
+            });
+
+            Run("QuickPasteHotkeys 默认值与规范化", delegate
+            {
+                Check("一共 9 个子项", QuickPasteHotkeys.Count == 9);
+                string[] defaults = QuickPasteHotkeys.CreateDefaults();
+                Check("第 1 条默认 Shift+Alt+1", defaults[0] == "Shift+Alt+1");
+                Check("第 9 条默认 Shift+Alt+9", defaults[8] == "Shift+Alt+9");
+
+                string[] normalized = QuickPasteHotkeys.Normalize(new string[] { "Ctrl+Alt+K", "", "乱写" });
+                Check("合法的保留", normalized[0] == "Ctrl+Alt+K");
+                Check("空的补默认", normalized[1] == "Shift+Alt+2");
+                Check("非法的补默认", normalized[2] == "Shift+Alt+3");
+                Check("长度补齐 9", normalized.Length == 9);
+                Check("末尾补默认", normalized[8] == "Shift+Alt+9");
+
+                string[] fromNull = QuickPasteHotkeys.Normalize(null);
+                Check("null 也得到 9 个默认值", fromNull.Length == 9 && fromNull[4] == "Shift+Alt+5");
+            });
+
             Console.WriteLine();
             Console.WriteLine("通过: " + _passed + "，失败: " + _failed);
             return _failed == 0 ? 0 : 1;

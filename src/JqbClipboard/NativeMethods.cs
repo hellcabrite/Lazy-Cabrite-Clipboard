@@ -97,6 +97,10 @@ namespace JqbClipboard
         [DllImport("user32.dll", SetLastError = true)]
         public static extern bool DestroyIcon(IntPtr hIcon);
 
+        /// <summary>按键是否按下（Win 键不在 .NET 的 ModifierKeys 里，得单独查）。</summary>
+        [DllImport("user32.dll")]
+        public static extern short GetKeyState(int virtualKey);
+
         /// <summary>向当前前台窗口发送一次 Ctrl+V，返回成功注入的按键事件数（4 表示全部成功）。</summary>
         public static uint SendPasteKeystroke()
         {

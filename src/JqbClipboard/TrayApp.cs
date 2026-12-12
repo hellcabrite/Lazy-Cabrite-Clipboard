@@ -34,7 +34,7 @@ namespace JqbClipboard
         private readonly bool _persist;
 
         private IntPtr _pasteTarget;
-        private bool _ignoreNextClipboard;
+        private readonly Dictionary<string, DateTime> _selfWrites = new Dictionary<string, DateTime>(StringComparer.Ordinal);
         private string _savedClipboardText;
         private string _pastedText;
         private bool _disposed;
@@ -73,6 +73,7 @@ namespace JqbClipboard
             _messages = new MessageWindow();
             _messages.ClipboardChanged += OnClipboardChanged;
             _messages.HotkeyPressed += delegate { TogglePanel(); };
+            _messages.QuickPastePressed += OnQuickPaste;
             HotkeyError = string.Empty;
 
             if (!_messages.StartClipboardListener())
@@ -91,6 +92,8 @@ namespace JqbClipboard
             {
                 HotkeyError = "热键 " + hotkey.Text + " 注册失败：" + MessageWindow.DescribeHotkeyError(errorCode);
             }
+
+            List<string> quickFailures = RegisterQuickHotkeys();
 
             _form = new HistoryForm(_store, PasteItem);
 
@@ -112,8 +115,7 @@ namespace JqbClipboard
                     string current = ReadClipboardText();
                     if (PasteRestorePolicy.ShouldRestore(current, _pastedText))
                     {
-                        _ignoreNextClipboard = true;
-                        WriteClipboardText(_savedClipboardText);
+                        WriteClipboardTracked(_savedClipboardText);
                     }
                 }
                 _savedClipboardText = null;
@@ -136,6 +138,11 @@ namespace JqbClipboard
                 _tray.BalloonTipTitle = "Jqb 剪贴板历史";
                 _tray.BalloonTipText = HotkeyError;
                 _tray.ShowBalloonTip(5000);
+            }
+
+            if (quickFailures.Count > 0)
+            {
+                ShowBalloon("部分快捷热键没注册上", string.Join("；", quickFailures.ToArray()) + "。可在设置里换一个组合键。", 8000);
             }
 
             if (SecurityHelper.IsRestricted())
@@ -201,20 +208,80 @@ namespace JqbClipboard
             _form.ShowPanel();
         }
 
-        private void OnClipboardChanged(object sender, EventArgs e)
+        /// <summary>注册/重注册 9 个「贴最新第 N 条」热键，返回失败说明。</summary>
+        private List<string> RegisterQuickHotkeys()
         {
-            if (_ignoreNextClipboard)
+            List<string> failures = new List<string>();
+            _messages.UnregisterQuickHotkeys();
+
+            string[] hotkeys = QuickPasteHotkeys.Normalize(_settings.QuickPasteHotkeys);
+            _settings.QuickPasteHotkeys = hotkeys;
+
+            for (int i = 0; i < hotkeys.Length; i++)
             {
-                _ignoreNextClipboard = false;
+                HotkeyConfig config;
+                if (!HotkeyConfig.TryParse(hotkeys[i], out config))
+                {
+                    failures.Add("第 " + (i + 1) + " 条热键格式不对");
+                    continue;
+                }
+
+                int errorCode;
+                if (!_messages.RegisterHotkey(MessageWindow.QuickHotkeyIdBase + i, config, out errorCode))
+                {
+                    failures.Add("第 " + (i + 1) + " 条 " + hotkeys[i] + " " + MessageWindow.DescribeHotkeyError(errorCode));
+                }
+            }
+
+            LogPaste("quick hotkeys ok=" + (hotkeys.Length - failures.Count) + "/" + hotkeys.Length
+                + (failures.Count > 0 ? " fail=" + string.Join(";", failures.ToArray()) : string.Empty));
+            return failures;
+        }
+
+        /// <summary>按下「贴第 N 条」热键：直接粘到当前前台窗口，不弹面板。</summary>
+        private void OnQuickPaste(int slot)
+        {
+            ClipItem item = _store.ItemAt(slot - 1);
+            if (item == null)
+            {
+                LogPaste("quick paste slot=" + slot + " 没有记录");
+                ShowBalloon("没有可粘贴的记录", "历史里还没有第 " + slot + " 条，先复制点内容吧。", 3000);
                 return;
             }
 
+            LogPaste("quick paste slot=" + slot + " len=" + item.Text.Length + "ch");
+            if (_form.Visible)
+            {
+                _form.HidePanel();
+            }
+
+            _pasteTarget = NativeMethods.GetForegroundWindow();
+            try
+            {
+                PasteItem(item);
+            }
+            finally
+            {
+                _pasteTarget = IntPtr.Zero;
+            }
+        }
+
+        private void OnClipboardChanged(object sender, EventArgs e)
+        {
             string text = ReadClipboardText();
             if (string.IsNullOrEmpty(text))
             {
                 LogPaste("clipboard event 但读取不到文本（可能被完整性级别限制）");
                 return;
             }
+
+            // 自己写进去的内容（粘贴、还原剪贴板）会被系统当成一次复制，别当成用户操作记进历史。
+            if (IsSelfWrite(text))
+            {
+                LogPaste("clipboard event 来自自己写入，忽略 " + text.Length + "ch");
+                return;
+            }
+
             LogPaste("clipboard captured " + text.Length + "ch");
 
             ClipItem item = _store.Add(text);
@@ -246,10 +313,8 @@ namespace JqbClipboard
             if (!PrivilegePolicy.CanInject(ownRid, targetRid))
             {
                 LogPaste("blocked target=0x" + target.ToString("X") + " own=" + PrivilegePolicy.DescribeRid(ownRid) + " target=" + PrivilegePolicy.DescribeRid(targetRid));
-                _ignoreNextClipboard = true;
-                if (!WriteClipboardText(item.Text))
+                if (!WriteClipboardTracked(item.Text))
                 {
-                    _ignoreNextClipboard = false;
                     ShowBalloon("粘贴失败", "写剪贴板被系统拒绝，请稍后重试。", 5000);
                     return;
                 }
@@ -267,10 +332,8 @@ namespace JqbClipboard
             }
             LogPaste("start target=0x" + target.ToString("X") + " previous=" + (previous == null ? "none" : previous.Length + "ch"));
 
-            _ignoreNextClipboard = true;
-            if (!WriteClipboardText(item.Text))
+            if (!WriteClipboardTracked(item.Text))
             {
-                _ignoreNextClipboard = false;
                 LogPaste("abort: 写剪贴板失败");
                 ShowBalloon("粘贴失败", "写剪贴板被系统拒绝，请稍后重试。", 5000);
                 return;
@@ -303,6 +366,16 @@ namespace JqbClipboard
                 _pastedText = item.Text;
                 _restoreTimer.Stop();
                 _restoreTimer.Start();
+            }
+
+            if (sent == 4 && _settings.MoveToTopOnPaste)
+            {
+                if (_store.MoveToTop(item.Id))
+                {
+                    SaveHistory();
+                    _form.RefreshView();
+                    LogPaste("moved to top " + item.Id);
+                }
             }
         }
 
@@ -540,7 +613,7 @@ namespace JqbClipboard
 
         private void ShowSettings()
         {
-            using (SettingsForm form = new SettingsForm(_settings.MaxItems, _settings.Hotkey, _settings.RestoreClipboardAfterPaste, IsAutoStartEnabled()))
+            using (SettingsForm form = new SettingsForm(_settings.MaxItems, _settings.Hotkey, _settings.RestoreClipboardAfterPaste, IsAutoStartEnabled(), _settings.QuickPasteHotkeys, _settings.MoveToTopOnPaste))
             {
                 form.BackupRequested += delegate { BackupDatabase(); };
                 form.RestoreRequested += delegate { RestoreDatabase(); };
@@ -578,6 +651,18 @@ namespace JqbClipboard
 
             _settings.RestoreClipboardAfterPaste = form.RestoreClipboardValue;
             _restoreItem.Checked = _settings.RestoreClipboardAfterPaste;
+
+            _settings.QuickPasteHotkeys = QuickPasteHotkeys.Normalize(form.QuickHotkeysValue);
+            _settings.MoveToTopOnPaste = form.MoveToTopValue;
+            List<string> quickFailures = RegisterQuickHotkeys();
+            if (quickFailures.Count > 0)
+            {
+                MessageBox.Show(
+                    "以下快捷热键没能注册（大概率被别的程序占用了）：\n\n" + string.Join("\n", quickFailures.ToArray()) + "\n\n可以在「快捷键」页换一个组合键。",
+                    "Jqb 剪贴板历史",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Warning);
+            }
 
             if (IsAutoStartEnabled() != form.AutoStartValue)
             {
@@ -763,8 +848,7 @@ namespace JqbClipboard
         }
 
         private static bool WriteClipboardText(string text)
-        {
-            if (text == null)
+        {            if (text == null)
             {
                 return false;
             }
@@ -781,6 +865,35 @@ namespace JqbClipboard
                 }
             }
             return false;
+        }
+
+        /// <summary>
+        /// 写剪贴板并把内容记成「自己写的」：系统会为此发一次 WM_CLIPBOARDUPDATE，
+        /// 不认出来就会把刚粘出去的内容当成新复制重新塞进历史，把顺序搅乱。
+        /// </summary>
+        private bool WriteClipboardTracked(string text)
+        {
+            if (!WriteClipboardText(text))
+            {
+                return false;
+            }
+            _selfWrites[text] = DateTime.UtcNow.AddMilliseconds(1500);
+            return true;
+        }
+
+        private bool IsSelfWrite(string text)
+        {
+            DateTime expiry;
+            if (text == null || !_selfWrites.TryGetValue(text, out expiry))
+            {
+                return false;
+            }
+            if (DateTime.UtcNow > expiry)
+            {
+                _selfWrites.Remove(text);
+                return false;
+            }
+            return true;
         }
 
         private static bool IsAutoStartEnabled()

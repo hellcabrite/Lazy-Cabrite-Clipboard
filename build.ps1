@@ -38,6 +38,7 @@ $coreFiles = @(
     'HistoryStore.cs'
     'HistoryBundle.cs'
     'HotkeyConfig.cs'
+    'QuickPasteHotkeys.cs'
     'JsonStorage.cs'
     'PasteRestorePolicy.cs'
     'PanelPlacement.cs'
@@ -54,6 +55,7 @@ $appFiles = @(
     'TargetIntegrity.cs'
     'SelfElevator.cs'
     'AppIcon.cs'
+    'HotkeyTextBox.cs'
     'HistoryForm.cs'
     'SettingsForm.cs'
     'TrayApp.cs'
@@ -92,6 +94,14 @@ $appArgs = @(
     "/win32icon:$root\assets\app.ico"
 ) + $appFiles
 Invoke-Csc -Arguments $appArgs -Label 'app JqbClipboard.exe'
+
+# 文档跟着程序走：设置面板的「关于」「帮助」直接读产物目录里的 about.md / README.md。
+foreach ($doc in @('about.md', 'README.md')) {
+    $source = Join-Path $root $doc
+    if (Test-Path $source) {
+        Copy-Item -LiteralPath $source -Destination (Join-Path $bin $doc) -Force
+    }
+}
 
 # 校验 exe 内嵌清单：必须请求管理员权限（向管理员程序注入按键的前提）。
 Write-Host "Verifying embedded manifest ..." -ForegroundColor Cyan

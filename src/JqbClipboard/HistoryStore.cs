@@ -125,6 +125,34 @@ namespace JqbClipboard.Core
             return removed;
         }
 
+        /// <summary>按显示顺序取第 index 条（0 起），越界返回 null。</summary>
+        public ClipItem ItemAt(int index)
+        {
+            if (index < 0 || index >= _items.Count)
+            {
+                return null;
+            }
+            return _items[index];
+        }
+
+        /// <summary>
+        /// 把一条记录提到自己所在分区的最前面（置顶的仍在置顶区，普通的在普通区顶部），并刷新时间。
+        /// 「粘贴后置顶」功能用得到。
+        /// </summary>
+        public bool MoveToTop(string id)
+        {
+            ClipItem item = Find(id);
+            if (item == null)
+            {
+                return false;
+            }
+            _items.Remove(item);
+            item.CreatedUtc = DateTime.UtcNow;
+            InsertOrdered(item);
+            RaiseChanged();
+            return true;
+        }
+
         /// <summary>按内容子串过滤（不区分大小写）；空查询返回全部。</summary>
         public List<ClipItem> Search(string query)
         {
