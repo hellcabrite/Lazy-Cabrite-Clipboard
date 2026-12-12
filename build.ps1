@@ -53,6 +53,7 @@ $appFiles = @(
     'SecurityHelper.cs'
     'TargetIntegrity.cs'
     'SelfElevator.cs'
+    'AppIcon.cs'
     'HistoryForm.cs'
     'SettingsForm.cs'
     'TrayApp.cs'

@@ -46,6 +46,7 @@ namespace JqbClipboard
         public SettingsForm(int maxItems, string hotkey, bool restoreClipboard, bool autoStart)
         {
             Text = "Jqb 剪贴板历史 - 设置";
+            Icon = AppIcon.Load();
             Font = new Font("Microsoft YaHei UI", 9F);
             FormBorderStyle = FormBorderStyle.FixedDialog;
             StartPosition = FormStartPosition.CenterScreen;

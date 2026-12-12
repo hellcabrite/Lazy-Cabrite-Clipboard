@@ -46,13 +46,7 @@ namespace JqbClipboard
             _searchFont = new Font("Microsoft YaHei UI", 11F, FontStyle.Regular, GraphicsUnit.Point);
 
             Text = "Jqb 剪贴板历史";
-            try
-            {
-                Icon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);
-            }
-            catch (Exception)
-            {
-            }
+            Icon = AppIcon.Load();
             FormBorderStyle = FormBorderStyle.None;
             ShowInTaskbar = true;
             TopMost = true;
