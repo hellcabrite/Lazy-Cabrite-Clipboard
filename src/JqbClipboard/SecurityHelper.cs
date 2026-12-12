@@ -59,6 +59,13 @@ namespace JqbClipboard
             return rid >= HighIntegrityRid;
         }
 
+        /// <summary>当前进程的完整性 RID；查询失败时返回 -1。</summary>
+        public static int CurrentRid()
+        {
+            int rid;
+            return TryGetIntegrityRid(out rid) ? rid : -1;
+        }
+
         /// <summary>返回完整性级别的可读名称，用于日志与冒烟测试：Low / Medium / High / System / Unknown。</summary>
         public static string IntegrityLevelName()
         {

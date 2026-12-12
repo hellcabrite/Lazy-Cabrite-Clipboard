@@ -6,9 +6,15 @@
     Usage:
         powershell -ExecutionPolicy Bypass -File build.ps1
         powershell -ExecutionPolicy Bypass -File build.ps1 -Test
+        powershell -ExecutionPolicy Bypass -File build.ps1 -OutDir D:\some\dir
+
+    产物默认写到 %LOCALAPPDATA%\JqbClipboard\app，而不是仓库里的 bin。
+    原因：像 E:\deepseek 这种被安全软件（360 文件夹保护等）接管的目录，
+    从里面启动的程序会被强制降权，粘不进以管理员运行的目标程序。
 #>
 param(
-    [switch]$Test
+    [switch]$Test,
+    [string]$OutDir = (Join-Path $env:LOCALAPPDATA 'JqbClipboard\app')
 )
 
 $ErrorActionPreference = 'Stop'
@@ -19,7 +25,7 @@ if (-not (Test-Path $csc)) {
     throw "C# compiler not found: $csc (requires .NET Framework 4.x)"
 }
 $fw = Split-Path -Parent $csc
-$bin = Join-Path $root 'bin'
+$bin = $OutDir
 New-Item -ItemType Directory -Force -Path $bin | Out-Null
 
 $coreDir = Join-Path $root 'src\JqbClipboard'
@@ -34,6 +40,7 @@ $coreFiles = @(
     'JsonStorage.cs'
     'PasteRestorePolicy.cs'
     'PanelPlacement.cs'
+    'PrivilegePolicy.cs'
     'LogTrimmer.cs'
     'StoragePathResolver.cs'
 ) | ForEach-Object { Join-Path $coreDir $_ }
@@ -43,6 +50,8 @@ $appFiles = @(
     'MessageWindow.cs'
     'AppSettings.cs'
     'SecurityHelper.cs'
+    'TargetIntegrity.cs'
+    'SelfElevator.cs'
     'HistoryForm.cs'
     'TrayApp.cs'
     'Program.cs'
@@ -81,16 +90,13 @@ $appArgs = @(
 ) + $appFiles
 Invoke-Csc -Arguments $appArgs -Label 'app JqbClipboard.exe'
 
-# 校验 exe 内嵌清单：必须以普通用户权限运行（asInvoker），且不能残留提权声明。
+# 校验 exe 内嵌清单：必须请求管理员权限（向管理员程序注入按键的前提）。
 Write-Host "Verifying embedded manifest ..." -ForegroundColor Cyan
 $embedded = [Text.Encoding]::UTF8.GetString([IO.File]::ReadAllBytes($appOut))
-if ($embedded -notmatch 'requestedExecutionLevel level="asInvoker"') {
-    throw "app.manifest 未声明 asInvoker：程序会以非普通权限运行"
+if ($embedded -notmatch 'requestedExecutionLevel level="requireAdministrator"') {
+    throw "app.manifest 未声明 requireAdministrator：权限低于目标程序时无法粘贴"
 }
-if ($embedded -match 'requireAdministrator') {
-    throw "exe 内嵌清单仍含 requireAdministrator"
-}
-Write-Host "  requestedExecutionLevel = asInvoker (普通用户权限)" -ForegroundColor Green
+Write-Host "  requestedExecutionLevel = requireAdministrator" -ForegroundColor Green
 
 $testArgs = @(
     '/nologo', '/target:exe', '/optimize-', '/warn:4'

@@ -143,6 +143,11 @@ namespace JqbClipboard
                 LogPaste("startup: 进程运行在低权限环境，向其他程序发送按键可能被系统拒绝");
                 ShowBalloon("权限受限", "当前以低权限运行，粘贴可能无效。请退出后由资源管理器双击 JqbClipboard.exe 启动。", 8000);
             }
+            else if (!SecurityHelper.IsElevated())
+            {
+                // 本机常用程序多以管理员身份运行，普通权限注入不进去，先记日志便于排查。
+                LogPaste("startup: 非管理员权限，无法自动粘贴到以管理员身份运行的程序");
+            }
 
             _diagTimer = new Timer();
             _diagTimer.Interval = 5000;
@@ -232,6 +237,26 @@ namespace JqbClipboard
             {
                 // 目标是自己面板时不发按键，免得把内容粘进搜索框。
                 LogPaste("abort: 目标窗口是面板自身");
+                return;
+            }
+
+            // 向更高级别的窗口注入按键会被 UIPI 静默丢弃，先判断再决定怎么做。
+            int ownRid = SecurityHelper.CurrentRid();
+            int targetRid = TargetIntegrity.WindowRid(target);
+            if (!PrivilegePolicy.CanInject(ownRid, targetRid))
+            {
+                LogPaste("blocked target=0x" + target.ToString("X") + " own=" + PrivilegePolicy.DescribeRid(ownRid) + " target=" + PrivilegePolicy.DescribeRid(targetRid));
+                _ignoreNextClipboard = true;
+                if (!WriteClipboardText(item.Text))
+                {
+                    _ignoreNextClipboard = false;
+                    ShowBalloon("粘贴失败", "写剪贴板被系统拒绝，请稍后重试。", 5000);
+                    return;
+                }
+                ShowBalloon(
+                    "目标程序权限更高",
+                    "该程序以更高权限运行，无法自动粘贴。内容已复制到剪贴板，按 Ctrl+V 即可。",
+                    8000);
                 return;
             }
 
@@ -368,6 +393,20 @@ namespace JqbClipboard
             ToolStripMenuItem show = new ToolStripMenuItem("显示历史");
             show.Click += delegate { TogglePanel(); };
             menu.Items.Add(show);
+
+            // 普通权限运行时给一个一键提权的入口（自提权被拒绝时用得上）。
+            if (!SecurityHelper.IsElevated())
+            {
+                ToolStripMenuItem elevate = new ToolStripMenuItem("以管理员身份重启");
+                elevate.Click += delegate
+                {
+                    if (SelfElevator.TryRestartElevated())
+                    {
+                        ExitThread();
+                    }
+                };
+                menu.Items.Add(elevate);
+            }
 
             menu.Items.Add(new ToolStripSeparator());
 

@@ -13,7 +13,7 @@
 - `Del` 删除单条，托盘菜单可清空未置顶历史
 - 历史持久化到 `%APPDATA%\JqbClipboard\`，重启不丢
 - 可选：开机自启、粘贴后还原剪贴板
-- 以当前登录用户的普通权限运行，不申请管理员权限（见下文「权限」）
+- 以管理员权限运行，才能把内容粘贴进同样以管理员身份运行的程序（见下文「权限」）
 
 ## 编译
 
@@ -22,17 +22,17 @@ cd E:\deepseek\jqb
 powershell -ExecutionPolicy Bypass -File build.ps1 -Test
 ```
 
-产物在 `bin\` 下：
+产物默认不在仓库里，而是写到 `%LOCALAPPDATA%\JqbClipboard\app`（原因见「权限」第一条；用 `-OutDir` 可改）：
 
 | 文件 | 说明 |
 |---|---|
-| `bin\JqbClipboard.exe` | 主程序（双击运行，无控制台窗口） |
-| `bin\JqbClipboard.Core.dll` | 核心逻辑库，必须与 exe 放一起 |
-| `bin\CoreTests.exe` | 核心逻辑测试，可直接运行 |
+| `JqbClipboard.exe` | 主程序（双击运行，无控制台窗口） |
+| `JqbClipboard.Core.dll` | 核心逻辑库，必须与 exe 放一起 |
+| `CoreTests.exe` | 核心逻辑测试，可直接运行 |
 
 ## 使用
 
-双击 `bin\JqbClipboard.exe` 后，托盘会出现蓝色 `J` 图标。
+双击 `run.cmd`（或 `%LOCALAPPDATA%\JqbClipboard\app\JqbClipboard.exe`）后，托盘会出现蓝色 `J` 图标。
 
 | 操作 | 效果 |
 |---|---|
@@ -53,34 +53,38 @@ powershell -ExecutionPolicy Bypass -File build.ps1 -Test
 
 ## 权限
 
-清单里声明的是 `asInvoker`：以启动它的用户身份运行，不弹 UAC，也不提权。这样它和普通程序处在同一权限级别，互发 `Ctrl+V`、读写剪贴板都不会被系统拦。
+清单里声明的是 `requireAdministrator`：启动时申请管理员权限，进程和 Chrome、微信、资源管理器这些"以管理员身份运行"的目标程序处于同一完整性级别。
 
-两点注意：
+原因是 Windows 的 UIPI 规则：**只能向同级或更低级别的窗口注入按键**。这台机器上常用程序几乎都是管理员权限，如果本程序以普通权限运行，热键能呼出面板、回车也执行了，但 `Ctrl+V` 会被系统静默丢弃——表现就是「粘不进去」。程序启动时会自检，不是管理员就自动以管理员身份重启自己（可用环境变量 `JQB_NO_ELEVATE=1` 跳过），托盘里也有「以管理员身份重启」。
 
-- **不要放在被标记为低完整性的目录里**。某些下载目录、沙箱目录会给文件打 `Low Mandatory Level` 标签，从这种目录启动的进程会被系统降成低权限，此时 `SendInput` 注入按键会被 UIPI 拒绝，表现就是「热键能呼出面板，回车也执行了，但内容粘不进去」。日志里会写 `integrity=Low` 并弹提示。把目录恢复成普通级别即可：
+三点注意：
+
+- **不要把 exe 放在被安全软件接管的目录里启动**。像 `E:\deepseek` 这种被 360「文件夹保护」之类功能接管的目录，从里面启动的程序会被强制降成普通权限——即使 exe 清单要管理员、即使由已提权的 cmd 启动也一样。此时日志里是 `integrity=Medium elevated=False`，粘贴依旧无效。所以 `build.ps1` 默认把产物写到 `%LOCALAPPDATA%\JqbClipboard\app`，`run.cmd` 也从那里启动。用 `build.ps1 -OutDir 别的目录` 可以改。
+
+- **目录完整性标签不能是 Low**。某些下载目录、沙箱目录会给文件打 `Low Mandatory Level` 标签，从这种目录启动的进程会被降权。日志里会写 `integrity=Low`。恢复：
 
   ```powershell
   icacls "你的目录" /setintegritylevel (OI)(CI)Medium /T /C
   ```
 
-- **粘不进以管理员身份运行的窗口**（任务管理器、管理员 PowerShell 等）。这是 Windows 的完整性级别隔离，普通权限进程不能向更高权限窗口注入按键；反过来也说明本程序不需要提权就能正常粘贴到普通程序。
+- **目标程序权限更高时不会硬粘**。若目标窗口的进程级别比本程序高（极少见，比如 SYSTEM 权限窗口），程序不再无效地注入，而是把内容放进剪贴板并弹气泡提示「按 Ctrl+V 即可」，日志里记 `blocked target=... own=... target=...`。
 
 ## 测试
 
 ```powershell
-bin\CoreTests.exe
+"%LOCALAPPDATA%\JqbClipboard\app\CoreTests.exe"
 ```
 
-覆盖去重、容量淘汰、置顶、搜索、删除、JSON 往返、热键解析、预览截断，全部通过时退出码为 0。
+覆盖去重、容量淘汰、置顶、搜索、删除、JSON 往返、热键解析、预览截断、权限策略，全部通过时退出码为 0。
 
 另有冒烟测试，验证真实环境下热键注册、剪贴板监听与面板能否创建，并打印当前完整性级别：
 
 ```powershell
-bin\JqbClipboard.exe --smoke
-type bin\smoke.log
+"%LOCALAPPDATA%\JqbClipboard\app\JqbClipboard.exe" --smoke
+type "%LOCALAPPDATA%\JqbClipboard\app\smoke.log"
 ```
 
-`build.ps1` 在编译后会校验 exe 内嵌清单必须是 `asInvoker`，残留 `requireAdministrator` 会直接让构建失败。
+`build.ps1` 在编译后会校验 exe 内嵌清单必须是 `requireAdministrator`，否则构建直接失败。
 
 ## 已知限制（最小可用版范围）
 
@@ -88,4 +92,4 @@ type bin\smoke.log
 - 不通知识别密码框，不建议在密码输入场景下使用
 - 不做多机同步
 - 热键固定为 `Ctrl+``；被占用时托盘会提示，可改 `settings.json` 里的 `Hotkey` 后重启
-- 普通权限下无法向以管理员身份运行的窗口粘贴（完整性级别隔离）
+- 必须与目标程序同级或更高权限才能自动粘贴；目标级别更高时降级为「已复制，按 Ctrl+V」

@@ -204,6 +204,17 @@ namespace JqbClipboard.Tests
                 Check("探测抛异常时回退", StoragePathResolver.Resolve(@"C:\a", @"C:\b", delegate(string path) { throw new InvalidOperationException(); }) == @"C:\b");
             });
 
+            Run("PrivilegePolicy 只向同级或更低级别的窗口注入按键", delegate
+            {
+                Check("普通权限不能向管理员窗口注入", !PrivilegePolicy.CanInject(0x2000, 0x3000));
+                Check("同级可以注入", PrivilegePolicy.CanInject(0x3000, 0x3000));
+                Check("高权限可以向普通窗口注入", PrivilegePolicy.CanInject(0x3000, 0x2000));
+                Check("目标级别未知时交给系统裁决", PrivilegePolicy.CanInject(0x2000, -1));
+                Check("自身级别未知时不误拦", PrivilegePolicy.CanInject(-1, 0x3000));
+                Check("名称可读", PrivilegePolicy.DescribeRid(0x3000) == "High");
+                Check("未知级别名称", PrivilegePolicy.DescribeRid(-1) == "Unknown");
+            });
+
             Console.WriteLine();
             Console.WriteLine("通过: " + _passed + "，失败: " + _failed);
             return _failed == 0 ? 0 : 1;

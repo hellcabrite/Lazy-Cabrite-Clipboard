@@ -4,11 +4,11 @@
   <trustInfo xmlns="urn:schemas-microsoft-com:asm.v2">
     <security>
       <requestedPrivileges xmlns="urn:schemas-microsoft-com:asm.v3">
-        <!-- 以当前登录用户的普通权限运行（asInvoker），不请求提权：
-             与普通程序交换剪贴板、注入 Ctrl+V 都在同一完整性级别内完成，最稳定；
-             同时开机自启不会弹 UAC。若要从本程序粘贴到以管理员身份运行的窗口，
-             请另行用“以管理员身份运行”启动本程序。 -->
-        <requestedExecutionLevel level="asInvoker" uiAccess="false" />
+        <!-- 以管理员权限运行。粘贴靠向目标窗口注入 Ctrl+V，而 Windows 的 UIPI 只允许
+             向同级或更低完整性级别的窗口注入；本机 Chrome、微信等常用程序都以管理员
+             身份运行，因此本程序必须同级别，否则回车后什么都不会发生。
+             若目标程序是同级或更低级别，注入正常；只有目标级别更高时才会被拦下并提示。 -->
+        <requestedExecutionLevel level="requireAdministrator" uiAccess="false" />
       </requestedPrivileges>
     </security>
   </trustInfo>

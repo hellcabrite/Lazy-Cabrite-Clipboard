@@ -10,6 +10,9 @@ namespace JqbClipboard
     {
         private const string MutexName = @"Local\JqbClipboard.SingleInstance";
 
+        /// <summary>提权重启时带上的命令行标记，用于避免重复自提权。</summary>
+        internal const string ElevatedArgument = "--elevated";
+
         [STAThread]
         private static int Main(string[] args)
         {
@@ -27,10 +30,34 @@ namespace JqbClipboard
                 return RunSmokeTest();
             }
 
-            bool createdNew;
-            using (Mutex mutex = new Mutex(true, MutexName, out createdNew))
+            // 权限低于目标程序时注入按键会被 UIPI 拒绝，启动阶段就补齐权限。
+            // --elevated 是提权重启时带上的标记，避免子进程再拉子进程。
+            // JQB_NO_ELEVATE=1 可跳过自提权（调试或已知只用普通程序时）。
+            bool elevatedLaunch = HasArgument(args, ElevatedArgument);
+            if (!elevatedLaunch
+                && !SecurityHelper.IsElevated()
+                && Environment.GetEnvironmentVariable("JQB_NO_ELEVATE") != "1")
             {
-                if (!createdNew)
+                if (SelfElevator.TryRestartElevated())
+                {
+                    return 0;
+                }
+            }
+
+            using (Mutex mutex = new Mutex(false, MutexName))
+            {
+                // 提权重启时新实例可能比旧实例晚一点退出，给它几秒等旧实例放锁。
+                bool owned;
+                try
+                {
+                    owned = mutex.WaitOne(elevatedLaunch ? TimeSpan.FromSeconds(8) : TimeSpan.Zero);
+                }
+                catch (AbandonedMutexException)
+                {
+                    owned = true;
+                }
+
+                if (!owned)
                 {
                     return 0;
                 }
@@ -41,9 +68,26 @@ namespace JqbClipboard
                 {
                     Application.Run(app);
                 }
-                GC.KeepAlive(mutex);
+                mutex.ReleaseMutex();
             }
             return 0;
+        }
+
+        private static bool HasArgument(string[] args, string name)
+        {
+            if (args == null)
+            {
+                return false;
+            }
+
+            for (int i = 0; i < args.Length; i++)
+            {
+                if (string.Equals(args[i], name, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+            return false;
         }
 
         /// <summary>
