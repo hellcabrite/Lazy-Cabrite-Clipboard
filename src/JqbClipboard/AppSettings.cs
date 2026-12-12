@@ -19,6 +19,12 @@ namespace JqbClipboard
         /// <summary>粘贴后把该条记录提到列表顶部；默认关，保持原位置。</summary>
         public bool MoveToTopOnPaste { get; set; }
 
+        /// <summary>历史面板宽度（像素）；0 或非法值回落到 360。</summary>
+        public int PanelWidth { get; set; }
+
+        /// <summary>历史面板高度（像素）；0 表示按「显示 10 条」自动算。</summary>
+        public int PanelHeight { get; set; }
+
         public AppSettings()
         {
             MaxItems = 200;
@@ -27,6 +33,8 @@ namespace JqbClipboard
             StartWithWindows = false;
             QuickPasteHotkeys = Core.QuickPasteHotkeys.CreateDefaults();
             MoveToTopOnPaste = false;
+            PanelWidth = 360;
+            PanelHeight = 0;
         }
 
         public static string DataDirectory
@@ -113,6 +121,15 @@ namespace JqbClipboard
             }
 
             QuickPasteHotkeys = Core.QuickPasteHotkeys.Normalize(QuickPasteHotkeys);
+
+            if (PanelWidth < 240 || PanelWidth > 1200)
+            {
+                PanelWidth = 360;
+            }
+            if (PanelHeight != 0 && (PanelHeight < 160 || PanelHeight > 1600))
+            {
+                PanelHeight = 0;
+            }
         }
     }
 }

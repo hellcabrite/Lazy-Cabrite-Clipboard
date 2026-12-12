@@ -98,6 +98,16 @@ namespace JqbClipboard
 
             _form = new HistoryForm(_store, PasteItem);
             _form.QuickPasteHint = BuildQuickHint();
+            _form.ApplyPanelSize(_settings.PanelWidth, _settings.PanelHeight);
+            _form.PanelSizeCommitted += delegate
+            {
+                _settings.PanelWidth = _form.Width;
+                _settings.PanelHeight = _form.Height;
+                if (_persist)
+                {
+                    _settings.Save();
+                }
+            };
 
             _saveTimer = new Timer();
             _saveTimer.Interval = 1200;

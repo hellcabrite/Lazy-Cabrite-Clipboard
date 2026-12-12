@@ -17,6 +17,18 @@ namespace JqbClipboard
         private static readonly Color PrimaryText = Color.FromArgb(236, 236, 236);
         private static readonly Color SecondaryText = Color.FromArgb(148, 148, 148);
         private static readonly Color SlotText = Color.FromArgb(112, 112, 112);
+        private static readonly Color GripText = Color.FromArgb(96, 96, 96);
+
+        private const int DefaultWidth = 360;
+        private const int RowHeight = 32;
+        private const int VisibleRows = 10;
+        private const int SearchHeight = 44;
+        private const int StatusHeight = 26;
+        private const int MinWidth = 240;
+        private const int MinHeight = 160;
+        private const int MaxWidth = 1200;
+        private const int MaxHeight = 1600;
+        private const int GripSize = 18;
 
         private readonly HistoryStore _store;
         private readonly Action<ClipItem> _onActivate;
@@ -24,7 +36,10 @@ namespace JqbClipboard
         private readonly Panel _searchHost;
         private readonly TextBox _search;
         private readonly ListBox _list;
+        private readonly Panel _statusHost;
         private readonly Label _status;
+        private readonly Label _statusRight;
+        private readonly Panel _grip;
 
         private readonly Font _titleFont;
         private readonly Font _subFont;
@@ -34,8 +49,15 @@ namespace JqbClipboard
         private readonly List<ClipItem> _view = new List<ClipItem>();
         private bool _suppressFilter;
 
+        private bool _gripDragging;
+        private Point _gripStart;
+        private Size _gripStartSize;
+
         /// <summary>状态栏里那句「1-9 = 什么」，由主程序按实际注册成功的组合键设置。</summary>
         public string QuickPasteHint { get; set; }
+
+        /// <summary>用户拖右下角改完大小后触发，供主程序保存尺寸。</summary>
+        public event EventHandler PanelSizeCommitted;
 
         public HistoryForm(HistoryStore store, Action<ClipItem> onActivate)
         {
@@ -47,10 +69,10 @@ namespace JqbClipboard
             _store = store;
             _onActivate = onActivate;
 
-            _titleFont = new Font("Microsoft YaHei UI", 10F, FontStyle.Regular, GraphicsUnit.Point);
-            _subFont = new Font("Microsoft YaHei UI", 8.5F, FontStyle.Regular, GraphicsUnit.Point);
-            _searchFont = new Font("Microsoft YaHei UI", 11F, FontStyle.Regular, GraphicsUnit.Point);
-            _slotFont = new Font("Microsoft YaHei UI", 8F, FontStyle.Regular, GraphicsUnit.Point);
+            _titleFont = new Font("Verdana", 9.75F, FontStyle.Regular, GraphicsUnit.Point);
+            _subFont = new Font("Verdana", 7.5F, FontStyle.Regular, GraphicsUnit.Point);
+            _searchFont = new Font("Verdana", 10F, FontStyle.Regular, GraphicsUnit.Point);
+            _slotFont = new Font("Verdana", 7.5F, FontStyle.Regular, GraphicsUnit.Point);
 
             Text = "Jqb 剪贴板历史";
             Icon = AppIcon.Load();
@@ -58,27 +80,43 @@ namespace JqbClipboard
             ShowInTaskbar = true;
             TopMost = true;
             StartPosition = FormStartPosition.Manual;
-            Size = new Size(580, 460);
+            Size = new Size(DefaultWidth, DefaultHeight);
+            MinimumSize = new Size(MinWidth, MinHeight);
+            MaximumSize = new Size(MaxWidth, MaxHeight);
             BackColor = PanelBack;
             Padding = new Padding(1);
             KeyPreview = true;
             DoubleBuffered = true;
 
+            _statusHost = new Panel();
+            _statusHost.Dock = DockStyle.Bottom;
+            _statusHost.Height = StatusHeight;
+            _statusHost.BackColor = Color.FromArgb(30, 30, 30);
+
             _status = new Label();
-            _status.Dock = DockStyle.Bottom;
-            _status.Height = 28;
+            _status.Dock = DockStyle.Fill;
             _status.BackColor = Color.FromArgb(30, 30, 30);
             _status.ForeColor = SecondaryText;
             _status.TextAlign = ContentAlignment.MiddleLeft;
             _status.Padding = new Padding(12, 0, 12, 0);
             _status.Font = _subFont;
             _status.Text = BuildStatusText();
+            _statusHost.Controls.Add(_status);
+
+            _statusRight = new Label();
+            _statusRight.AutoSize = true;
+            _statusRight.BackColor = Color.FromArgb(30, 30, 30);
+            _statusRight.ForeColor = SecondaryText;
+            _statusRight.TextAlign = ContentAlignment.MiddleRight;
+            _statusRight.Font = _subFont;
+            _statusHost.Controls.Add(_statusRight);
+            _statusRight.BringToFront();
 
             _searchHost = new Panel();
             _searchHost.Dock = DockStyle.Top;
-            _searchHost.Height = 48;
+            _searchHost.Height = SearchHeight;
             _searchHost.BackColor = SearchBack;
-            _searchHost.Padding = new Padding(12, 10, 12, 10);
+            _searchHost.Padding = new Padding(12, 9, 12, 9);
 
             _search = new TextBox();
             _search.Dock = DockStyle.Fill;
@@ -101,7 +139,7 @@ namespace JqbClipboard
             _list.BackColor = PanelBack;
             _list.ForeColor = PrimaryText;
             _list.DrawMode = DrawMode.OwnerDrawFixed;
-            _list.ItemHeight = 46;
+            _list.ItemHeight = RowHeight;
             _list.IntegralHeight = false;
             _list.HorizontalScrollbar = false;
             _list.DrawItem += DrawItemHandler;
@@ -116,9 +154,110 @@ namespace JqbClipboard
 
             Controls.Add(_list);
             Controls.Add(_searchHost);
-            Controls.Add(_status);
+            Controls.Add(_statusHost);
+
+            // 无边框窗口没有系统缩放边，右下角给一个抓手，用户自己拉宽拉高。
+            _grip = new Panel();
+            _grip.Size = new Size(GripSize, GripSize);
+            _grip.BackColor = Color.FromArgb(30, 30, 30);
+            _grip.Cursor = Cursors.SizeNWSE;
+            _grip.Anchor = AnchorStyles.Bottom | AnchorStyles.Right;
+            _grip.Location = new Point(Width - GripSize - 1, Height - GripSize - 1);
+            _grip.Paint += DrawGripHandler;
+            _grip.MouseDown += GripMouseDown;
+            _grip.MouseMove += GripMouseMove;
+            _grip.MouseUp += GripMouseUp;
+            Controls.Add(_grip);
+            _grip.BringToFront();
+
+            _statusHost.Resize += delegate { LayoutStatusRight(); };
+            Resize += delegate
+            {
+                LayoutStatusRight();
+                UpdateStatus();
+            };
 
             Deactivate += delegate { HidePanel(); };
+        }
+
+        private static int DefaultHeight
+        {
+            get { return SearchHeight + RowHeight * VisibleRows + StatusHeight + 2; }
+        }
+
+        /// <summary>恢复上次的窗口大小；宽高为 0 时用默认值（宽 360，高够显示 10 条）。</summary>
+        public void ApplyPanelSize(int width, int height)
+        {
+            int w = width >= MinWidth && width <= MaxWidth ? width : DefaultWidth;
+            int h = height >= MinHeight && height <= MaxHeight ? height : DefaultHeight;
+            Size = new Size(w, h);
+            _grip.Location = new Point(Width - GripSize - 1, Height - GripSize - 1);
+            LayoutStatusRight();
+            UpdateStatus();
+        }
+
+        private void LayoutStatusRight()
+        {
+            if (_statusHost == null || _statusRight == null)
+            {
+                return;
+            }
+            _statusRight.Location = new Point(
+                _statusHost.ClientSize.Width - _statusRight.Width - GripSize - 3,
+                (_statusHost.ClientSize.Height - _statusRight.Height) / 2);
+        }
+
+        private void GripMouseDown(object sender, MouseEventArgs e)
+        {
+            if (e.Button != MouseButtons.Left)
+            {
+                return;
+            }
+            _gripDragging = true;
+            _gripStart = Cursor.Position;
+            _gripStartSize = Size;
+            _grip.Capture = true;
+        }
+
+        private void GripMouseMove(object sender, MouseEventArgs e)
+        {
+            if (!_gripDragging)
+            {
+                return;
+            }
+            Point now = Cursor.Position;
+            int w = _gripStartSize.Width + (now.X - _gripStart.X);
+            int h = _gripStartSize.Height + (now.Y - _gripStart.Y);
+            w = Math.Max(MinWidth, Math.Min(MaxWidth, w));
+            h = Math.Max(MinHeight, Math.Min(MaxHeight, h));
+            Size = new Size(w, h);
+        }
+
+        private void GripMouseUp(object sender, MouseEventArgs e)
+        {
+            if (!_gripDragging)
+            {
+                return;
+            }
+            _gripDragging = false;
+            _grip.Capture = false;
+            EventHandler handler = PanelSizeCommitted;
+            if (handler != null)
+            {
+                handler(this, EventArgs.Empty);
+            }
+        }
+
+        private void DrawGripHandler(object sender, PaintEventArgs e)
+        {
+            using (Pen pen = new Pen(GripText) { Width = 1 })
+            {
+                int s = _grip.Width;
+                for (int i = 4; i < s - 2; i += 5)
+                {
+                    e.Graphics.DrawLine(pen, s - i, s - 3, s - 3, s - i);
+                }
+            }
         }
 
         public bool HasSelection
@@ -219,15 +358,27 @@ namespace JqbClipboard
         private void UpdateStatus()
         {
             _status.Text = BuildStatusText();
+            _statusRight.Text = CountText();
+            LayoutStatusRight();
         }
 
         private string BuildStatusText()
         {
-            string baseText = "Enter 粘贴 · Del 删除 · Ctrl+P 置顶 · Esc 关闭 · " + QuickPasteHint;
-            string count = _view.Count == _store.Count
-                ? "共 " + _store.Count + " 条"
-                : "显示 " + _view.Count + " 条 / 共 " + _store.Count + " 条";
-            return baseText + "        " + count;
+            string hint = QuickPasteHint;
+            if (Width >= 460)
+            {
+                return "Enter 粘贴 · Del 删除 · Ctrl+P 置顶 · Esc 关闭 · " + hint;
+            }
+            return "Enter 粘贴 · Del 删除 · " + hint;
+        }
+
+        private string CountText()
+        {
+            if (_view.Count == _store.Count)
+            {
+                return "共 " + _store.Count + " 条";
+            }
+            return _view.Count + " / " + _store.Count + " 条";
         }
 
         private void SelectIndex(int index)
@@ -352,15 +503,15 @@ namespace JqbClipboard
                 e.Graphics.FillRectangle(background, e.Bounds);
             }
 
-            Rectangle titleRect = new Rectangle(e.Bounds.X + 28, e.Bounds.Y + 6, e.Bounds.Width - 40, 22);
-            Rectangle subRect = new Rectangle(e.Bounds.X + 28, e.Bounds.Y + 26, e.Bounds.Width - 40, 18);
+            Rectangle titleRect = new Rectangle(e.Bounds.X + 26, e.Bounds.Y + 2, e.Bounds.Width - 38, 17);
+            Rectangle subRect = new Rectangle(e.Bounds.X + 26, e.Bounds.Y + 18, e.Bounds.Width - 38, 13);
             const TextFormatFlags flags = TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter;
 
             // 前 9 条在左边空白处标上序号，对应 Shift+Alt+1~9 的快捷粘贴。
             int slot = QuickSlotOf(item);
             if (slot > 0)
             {
-                Rectangle slotRect = new Rectangle(e.Bounds.X + 4, e.Bounds.Y + 5, 16, 20);
+                Rectangle slotRect = new Rectangle(e.Bounds.X + 3, e.Bounds.Y + 2, 16, 17);
                 TextRenderer.DrawText(
                     e.Graphics,
                     slot.ToString(),
@@ -411,23 +562,27 @@ namespace JqbClipboard
             TimeSpan span = DateTime.UtcNow - createdUtc;
             if (span.TotalSeconds < 5)
             {
-                return "刚刚";
+                return "just now";
             }
             if (span.TotalSeconds < 60)
             {
-                return (int)span.TotalSeconds + " 秒前";
+                int seconds = (int)span.TotalSeconds;
+                return seconds + (seconds == 1 ? " second ago" : " seconds ago");
             }
             if (span.TotalMinutes < 60)
             {
-                return (int)span.TotalMinutes + " 分钟前";
+                int minutes = (int)span.TotalMinutes;
+                return minutes + (minutes == 1 ? " minute ago" : " minutes ago");
             }
             if (span.TotalHours < 24)
             {
-                return (int)span.TotalHours + " 小时前";
+                int hours = (int)span.TotalHours;
+                return hours + (hours == 1 ? " hour ago" : " hours ago");
             }
             if (span.TotalDays < 7)
             {
-                return (int)span.TotalDays + " 天前";
+                int days = (int)span.TotalDays;
+                return days + (days == 1 ? " day ago" : " days ago");
             }
             return createdUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm");
         }
