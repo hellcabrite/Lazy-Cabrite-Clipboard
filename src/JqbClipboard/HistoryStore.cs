@@ -113,6 +113,18 @@ namespace JqbClipboard.Core
             return removed;
         }
 
+        /// <summary>清空全部历史（含置顶项），返回删除条数。</summary>
+        public int Clear()
+        {
+            int removed = _items.Count;
+            if (removed > 0)
+            {
+                _items.Clear();
+                RaiseChanged();
+            }
+            return removed;
+        }
+
         /// <summary>按内容子串过滤（不区分大小写）；空查询返回全部。</summary>
         public List<ClipItem> Search(string query)
         {

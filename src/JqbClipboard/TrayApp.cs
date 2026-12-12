@@ -386,6 +386,226 @@ namespace JqbClipboard
             return NativeMethods.GetForegroundWindow() == hwnd;
         }
 
+        private void BackupDatabase()
+        {
+            int count = _store.Count;
+            using (SaveFileDialog dialog = new SaveFileDialog())
+            {
+                dialog.Title = "备份剪贴板数据";
+                dialog.Filter = "Jqb 备份文件 (*.json)|*.json|所有文件 (*.*)|*.*";
+                dialog.FileName = HistoryBundle.SuggestFileName(DateTime.Now);
+                dialog.InitialDirectory = GetDefaultFolder();
+                dialog.OverwritePrompt = true;
+                if (dialog.ShowDialog() != DialogResult.OK)
+                {
+                    return;
+                }
+
+                try
+                {
+                    string error = ExportHistoryTo(dialog.FileName);
+                    if (error != null)
+                    {
+                        LogPaste("backup failed: " + error);
+                        MessageBox.Show("备份失败：" + error, "Jqb 剪贴板历史", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                        return;
+                    }
+                    LogPaste("backup " + count + " items -> " + dialog.FileName);
+                    ShowBalloon("备份完成", "已导出 " + count + " 条记录：" + Path.GetFileName(dialog.FileName), 5000);
+                }
+                catch (Exception ex)
+                {
+                    LogPaste("backup failed: " + ex.Message);
+                    MessageBox.Show("备份失败：" + ex.Message, "Jqb 剪贴板历史", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                }
+            }
+        }
+
+        /// <summary>把当前历史写到指定文件。成功返回 null，失败返回可直接展示的错误文本。</summary>
+        private string ExportHistoryTo(string path)
+        {
+            try
+            {
+                HistoryBundle bundle = HistoryBundle.Create(_store.Items);
+                File.WriteAllText(path, bundle.ToJson(), new UTF8Encoding(false));
+                return null;
+            }
+            catch (Exception ex)
+            {
+                return ex.Message;
+            }
+        }
+
+        /// <summary>用备份文件替换当前历史。成功返回 null，失败返回原因。</summary>
+        private string ImportHistoryFrom(string path)
+        {
+            List<ClipItem> items;
+            string error;
+            try
+            {
+                string json = File.ReadAllText(path, Encoding.UTF8);
+                if (!HistoryBundle.TryParse(json, out items, out error))
+                {
+                    return error;
+                }
+            }
+            catch (Exception ex)
+            {
+                return "读取备份失败：" + ex.Message;
+            }
+
+            if (items.Count == 0)
+            {
+                return "这个备份里没有任何记录";
+            }
+
+            _store.ReplaceAll(items);
+            SaveHistory();
+            _form.RefreshView();
+            return null;
+        }
+
+        private void RestoreDatabase()
+        {
+            using (OpenFileDialog dialog = new OpenFileDialog())
+            {
+                dialog.Title = "还原剪贴板数据";
+                dialog.Filter = "Jqb 备份文件 (*.json)|*.json|所有文件 (*.*)|*.*";
+                dialog.InitialDirectory = GetDefaultFolder();
+                dialog.CheckFileExists = true;
+                if (dialog.ShowDialog() != DialogResult.OK)
+                {
+                    return;
+                }
+
+                List<ClipItem> parsed;
+                string error;
+                try
+                {
+                    string json = File.ReadAllText(dialog.FileName, Encoding.UTF8);
+                    if (!HistoryBundle.TryParse(json, out parsed, out error))
+                    {
+                        MessageBox.Show(error, "Jqb 剪贴板历史", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                        return;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show("读取备份失败：" + ex.Message, "Jqb 剪贴板历史", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    return;
+                }
+
+                if (parsed.Count == 0)
+                {
+                    MessageBox.Show("这个备份里没有任何记录，已取消还原。", "Jqb 剪贴板历史", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    return;
+                }
+
+                string question = "将用备份中的 " + parsed.Count + " 条记录替换当前的 " + _store.Count + " 条记录。\n\n还原前会自动把当前数据另存一份到数据目录，确定继续吗？";
+                if (MessageBox.Show(question, "Jqb 剪贴板历史", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK)
+                {
+                    return;
+                }
+
+                string safetyCopy = SaveSafetyCopy();
+                error = ImportHistoryFrom(dialog.FileName);
+                LogPaste("restore " + parsed.Count + " items from " + dialog.FileName + " result=" + (error == null ? "ok" : error) + " previous saved to " + (safetyCopy ?? "failed"));
+                if (error != null)
+                {
+                    MessageBox.Show("还原失败：" + error, "Jqb 剪贴板历史", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    return;
+                }
+
+                ShowBalloon("还原完成", "已载入 " + _store.Count + " 条记录。", 5000);
+            }
+        }
+
+        /// <summary>还原前把当前历史另存一份，避免手滑覆盖后再也找不回来。</summary>
+        private string SaveSafetyCopy()
+        {
+            try
+            {
+                Directory.CreateDirectory(AppSettings.DataDirectory);
+                string path = Path.Combine(AppSettings.DataDirectory, "还原前备份-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".json");
+                HistoryBundle bundle = HistoryBundle.Create(_store.Items);
+                File.WriteAllText(path, bundle.ToJson(), new UTF8Encoding(false));
+                return path;
+            }
+            catch (Exception ex)
+            {
+                LogPaste("safety copy failed: " + ex.Message);
+                return null;
+            }
+        }
+
+        private void ShowSettings()
+        {
+            using (SettingsForm form = new SettingsForm(_settings.MaxItems, _settings.Hotkey, _settings.RestoreClipboardAfterPaste, IsAutoStartEnabled()))
+            {
+                form.BackupRequested += delegate { BackupDatabase(); };
+                form.RestoreRequested += delegate { RestoreDatabase(); };
+                if (form.ShowDialog() != DialogResult.OK)
+                {
+                    return;
+                }
+
+                ApplySettings(form);
+            }
+        }
+
+        private void ApplySettings(SettingsForm form)
+        {
+            // 热键换新失败时要能把旧的热键装回去，否则面板就再也呼不出来了。
+            string previousHotkey = _settings.Hotkey;
+            string wantedHotkey = form.HotkeyValue;
+            if (!string.IsNullOrEmpty(wantedHotkey) && !string.Equals(wantedHotkey, previousHotkey, StringComparison.OrdinalIgnoreCase))
+            {
+                if (!TryRegisterHotkey(wantedHotkey))
+                {
+                    TryRegisterHotkey(previousHotkey);
+                    MessageBox.Show("热键 " + wantedHotkey + " 无法注册（可能被其它程序占用），已保留原来的 " + previousHotkey + "。", "Jqb 剪贴板历史", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                }
+            }
+
+            int previousMax = _store.MaxItems;
+            _settings.MaxItems = form.MaxItemsValue;
+            if (previousMax != _settings.MaxItems)
+            {
+                _store.MaxItems = _settings.MaxItems;
+                _store.TrimToLimit();
+                _form.RefreshView();
+            }
+
+            _settings.RestoreClipboardAfterPaste = form.RestoreClipboardValue;
+            _restoreItem.Checked = _settings.RestoreClipboardAfterPaste;
+
+            if (IsAutoStartEnabled() != form.AutoStartValue)
+            {
+                SetAutoStart(form.AutoStartValue);
+                _autoStartItem.Checked = IsAutoStartEnabled();
+            }
+
+            _settings.Save();
+            SaveHistory();
+            LogPaste("settings applied max=" + _settings.MaxItems + " hotkey=" + _settings.Hotkey + " restore=" + _settings.RestoreClipboardAfterPaste);
+        }
+
+        private static string GetDefaultFolder()
+        {
+            try
+            {
+                string desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+                if (!string.IsNullOrEmpty(desktop) && Directory.Exists(desktop))
+                {
+                    return desktop;
+                }
+            }
+            catch (Exception)
+            {
+            }
+            return AppSettings.DataDirectory;
+        }
+
         private ContextMenuStrip BuildMenu()
         {
             ContextMenuStrip menu = new ContextMenuStrip();
@@ -424,16 +644,47 @@ namespace JqbClipboard
             };
             menu.Items.Add(_restoreItem);
 
-            ToolStripMenuItem clear = new ToolStripMenuItem("清空未置顶历史");
+            ToolStripMenuItem clear = new ToolStripMenuItem("清空所有未置顶记录");
             clear.Click += delegate
             {
-                if (MessageBox.Show("确定清空所有未置顶的历史记录吗？", "Jqb 剪贴板历史", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) == DialogResult.OK)
+                if (MessageBox.Show("确定清空所有未置顶的历史记录吗？置顶的记录会保留。", "Jqb 剪贴板历史", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) == DialogResult.OK)
                 {
-                    _store.ClearUnpinned();
+                    int removed = _store.ClearUnpinned();
                     SaveHistory();
+                    _form.RefreshView();
+                    ShowBalloon("已清空", "删除了 " + removed + " 条未置顶记录。", 3000);
                 }
             };
             menu.Items.Add(clear);
+
+            ToolStripMenuItem clearAll = new ToolStripMenuItem("清空全部记录");
+            clearAll.Click += delegate
+            {
+                if (MessageBox.Show("确定清空全部历史记录吗？置顶的记录也会被删除，此操作不可撤销（建议先备份）。", "Jqb 剪贴板历史", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning) == DialogResult.OK)
+                {
+                    int removed = _store.Clear();
+                    SaveHistory();
+                    _form.RefreshView();
+                    ShowBalloon("已清空", "删除了 " + removed + " 条记录。", 3000);
+                }
+            };
+            menu.Items.Add(clearAll);
+
+            menu.Items.Add(new ToolStripSeparator());
+
+            ToolStripMenuItem backup = new ToolStripMenuItem("备份数据…");
+            backup.Click += delegate { BackupDatabase(); };
+            menu.Items.Add(backup);
+
+            ToolStripMenuItem restore = new ToolStripMenuItem("还原数据…");
+            restore.Click += delegate { RestoreDatabase(); };
+            menu.Items.Add(restore);
+
+            menu.Items.Add(new ToolStripSeparator());
+
+            ToolStripMenuItem settings = new ToolStripMenuItem("设置…");
+            settings.Click += delegate { ShowSettings(); };
+            menu.Items.Add(settings);
 
             ToolStripMenuItem openData = new ToolStripMenuItem("打开数据目录");
             openData.Click += delegate

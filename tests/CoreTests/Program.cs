@@ -215,6 +215,71 @@ namespace JqbClipboard.Tests
                 Check("未知级别名称", PrivilegePolicy.DescribeRid(-1) == "Unknown");
             });
 
+            Run("HistoryStore.Clear 清空全部记录", delegate
+            {
+                HistoryStore store = new HistoryStore(10);
+                store.Add("a");
+                store.Add("b");
+                store.TogglePin(store.Items[1].Id);
+                int removed = store.Clear();
+                Check("返回删除条数", removed == 2);
+                Check("历史已空", store.Count == 0);
+                Check("空历史再清空返回 0", store.Clear() == 0);
+            });
+
+            Run("HistoryBundle 备份可往返还原", delegate
+            {
+                List<ClipItem> source = new List<ClipItem>();
+                ClipItem pinned = new ClipItem("重要的内容");
+                pinned.Pinned = true;
+                source.Add(pinned);
+                source.Add(new ClipItem("普通内容"));
+
+                HistoryBundle bundle = HistoryBundle.Create(source);
+                Check("备份包含两条", bundle.Items.Count == 2);
+                Check("备份带程序标识", bundle.App == HistoryBundle.AppName);
+
+                List<ClipItem> restored;
+                string error;
+                Check("能解析自己的备份", HistoryBundle.TryParse(bundle.ToJson(), out restored, out error));
+                Check("还原出两条", restored != null && restored.Count == 2);
+                Check("置顶状态保留", restored[0].Pinned && restored[0].Text == "重要的内容");
+                Check("没有错误信息", string.IsNullOrEmpty(error));
+            });
+
+            Run("HistoryBundle 兼容裸数组与非法输入", delegate
+            {
+                List<ClipItem> items;
+                string error;
+
+                Check("裸数组可以还原", HistoryBundle.TryParse("[{\"Text\":\"旧格式\",\"Id\":\"x1\"}]", out items, out error) && items.Count == 1 && items[0].Text == "旧格式");
+                Check("裸数组补全字段", items[0].CreatedUtc != default(DateTime));
+
+                Check("空文件报错", !HistoryBundle.TryParse("   ", out items, out error) && !string.IsNullOrEmpty(error));
+
+                Check("乱码报错", !HistoryBundle.TryParse("{这不是 json", out items, out error) && !string.IsNullOrEmpty(error));
+
+                Check("空数组得到 0 条", HistoryBundle.TryParse("[]", out items, out error) && items.Count == 0);
+
+                Check("别的程序的文件被拒绝", !HistoryBundle.TryParse("{\"App\":\"OtherApp\",\"Items\":[]}", out items, out error));
+            });
+
+            Run("HistoryBundle 跳过无内容的条目", delegate
+            {
+                string json = "{\"App\":\"JqbClipboard\",\"Items\":[{\"Text\":\"\"},{\"Text\":\"留下\"}]}";
+                List<ClipItem> items;
+                string error;
+                Check("解析成功", HistoryBundle.TryParse(json, out items, out error));
+                Check("只保留有内容的条目", items.Count == 1 && items[0].Text == "留下");
+            });
+
+            Run("HistoryBundle 默认文件名带时间", delegate
+            {
+                string name = HistoryBundle.SuggestFileName(new DateTime(2026, 12, 12, 8, 30, 15));
+                Check("含时间戳", name.Contains("20261212-083015"));
+                Check("是 json", name.EndsWith(".json"));
+            });
+
             Console.WriteLine();
             Console.WriteLine("通过: " + _passed + "，失败: " + _failed);
             return _failed == 0 ? 0 : 1;

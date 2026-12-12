@@ -36,6 +36,7 @@ $testsOut = Join-Path $bin 'CoreTests.exe'
 $coreFiles = @(
     'ClipItem.cs'
     'HistoryStore.cs'
+    'HistoryBundle.cs'
     'HotkeyConfig.cs'
     'JsonStorage.cs'
     'PasteRestorePolicy.cs'
@@ -53,6 +54,7 @@ $appFiles = @(
     'TargetIntegrity.cs'
     'SelfElevator.cs'
     'HistoryForm.cs'
+    'SettingsForm.cs'
     'TrayApp.cs'
     'Program.cs'
 ) | ForEach-Object { Join-Path $coreDir $_ }
