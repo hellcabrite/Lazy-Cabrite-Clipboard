@@ -65,6 +65,8 @@ namespace JqbClipboard
                     log.AppendLine("hotkeyRegistered=" + app.HotkeyRegistered);
                     log.AppendLine("clipboardListening=" + app.ClipboardListening);
                     log.AppendLine("hotkeyError=" + app.HotkeyError);
+                    log.AppendLine("integrity=" + SecurityHelper.IntegrityLevelName());
+                    log.AppendLine("elevated=" + SecurityHelper.IsElevated());
 
                     app.ShowPanelForTest();
                     bool visible = app.Panel.Visible;

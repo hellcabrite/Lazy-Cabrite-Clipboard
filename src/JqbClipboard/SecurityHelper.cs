@@ -9,6 +9,8 @@ namespace JqbClipboard
         private const uint TokenQuery = 0x0008;
         private const int TokenIntegrityLevel = 25;
         private const int MediumIntegrityRid = 0x2000;
+        private const int HighIntegrityRid = 0x3000;
+        private const int SystemIntegrityRid = 0x4000;
 
         [StructLayout(LayoutKind.Sequential)]
         private struct SidAndAttributes
@@ -38,6 +40,52 @@ namespace JqbClipboard
         /// <summary>低于 Medium 完整性时返回 true；查询失败时按不受限处理，避免误报。</summary>
         public static bool IsRestricted()
         {
+            int rid;
+            if (!TryGetIntegrityRid(out rid))
+            {
+                return false;
+            }
+            return rid < MediumIntegrityRid;
+        }
+
+        /// <summary>进程是否以管理员（高完整性）身份运行。查询失败时按否处理。</summary>
+        public static bool IsElevated()
+        {
+            int rid;
+            if (!TryGetIntegrityRid(out rid))
+            {
+                return false;
+            }
+            return rid >= HighIntegrityRid;
+        }
+
+        /// <summary>返回完整性级别的可读名称，用于日志与冒烟测试：Low / Medium / High / System / Unknown。</summary>
+        public static string IntegrityLevelName()
+        {
+            int rid;
+            if (!TryGetIntegrityRid(out rid))
+            {
+                return "Unknown";
+            }
+            if (rid < MediumIntegrityRid)
+            {
+                return "Low";
+            }
+            if (rid < HighIntegrityRid)
+            {
+                return "Medium";
+            }
+            if (rid < SystemIntegrityRid)
+            {
+                return "High";
+            }
+            return "System";
+        }
+
+        /// <summary>读取当前进程令牌的完整性级别 RID（Medium = 0x2000，High = 0x3000）。</summary>
+        private static bool TryGetIntegrityRid(out int rid)
+        {
+            rid = 0;
             IntPtr token = IntPtr.Zero;
             IntPtr buffer = IntPtr.Zero;
             try
@@ -74,8 +122,8 @@ namespace JqbClipboard
                 }
 
                 int lastSubAuthorityOffset = 8 + (subAuthorityCount - 1) * 4;
-                int rid = Marshal.ReadInt32(label.Label.Sid, lastSubAuthorityOffset);
-                return rid < MediumIntegrityRid;
+                rid = Marshal.ReadInt32(label.Label.Sid, lastSubAuthorityOffset);
+                return true;
             }
             catch (Exception)
             {

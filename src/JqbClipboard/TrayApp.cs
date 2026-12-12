@@ -27,6 +27,7 @@ namespace JqbClipboard
         private readonly NotifyIcon _tray;
         private readonly Timer _saveTimer;
         private readonly Timer _restoreTimer;
+        private readonly Timer _diagTimer;
         private readonly ToolStripMenuItem _autoStartItem;
         private readonly ToolStripMenuItem _restoreItem;
         private readonly Icon _icon;
@@ -78,6 +79,7 @@ namespace JqbClipboard
             {
                 HotkeyError = "剪贴板监听启动失败";
             }
+            LogPaste("startup: clipboardListening=" + _messages.ClipboardListening + " integrity=" + SecurityHelper.IntegrityLevelName() + " elevated=" + SecurityHelper.IsElevated());
 
             HotkeyConfig hotkey;
             if (!HotkeyConfig.TryParse(_settings.Hotkey, out hotkey))
@@ -118,7 +120,7 @@ namespace JqbClipboard
                 _pastedText = null;
             };
 
-            _icon = CreateTrayIcon();
+            _icon = LoadAppIcon();
             _autoStartItem = new ToolStripMenuItem("开机自启");
             _restoreItem = new ToolStripMenuItem("粘贴后还原剪贴板");
 
@@ -140,6 +142,17 @@ namespace JqbClipboard
             {
                 LogPaste("startup: 进程运行在低权限环境，向其他程序发送按键可能被系统拒绝");
                 ShowBalloon("权限受限", "当前以低权限运行，粘贴可能无效。请退出后由资源管理器双击 JqbClipboard.exe 启动。", 8000);
+            }
+
+            _diagTimer = new Timer();
+            _diagTimer.Interval = 5000;
+            _diagTimer.Tick += delegate
+            {
+                LogPaste("heartbeat clipboardListening=" + _messages.ClipboardListening + " hotkey=" + _messages.HotkeyRegistered);
+            };
+            if (Environment.GetEnvironmentVariable("JQB_DIAG") == "1")
+            {
+                _diagTimer.Start();
             }
         }
 
@@ -164,6 +177,7 @@ namespace JqbClipboard
 
         public void TogglePanel()
         {
+            LogPaste("toggle panel visible=" + _form.Visible);
             if (_form.Visible)
             {
                 _form.HidePanel();
@@ -171,6 +185,7 @@ namespace JqbClipboard
             }
 
             _pasteTarget = NativeMethods.GetForegroundWindow();
+            LogPaste("captured target=0x" + _pasteTarget.ToString("X"));
             _form.ShowPanel();
         }
 
@@ -192,8 +207,10 @@ namespace JqbClipboard
             string text = ReadClipboardText();
             if (string.IsNullOrEmpty(text))
             {
+                LogPaste("clipboard event 但读取不到文本（可能被完整性级别限制）");
                 return;
             }
+            LogPaste("clipboard captured " + text.Length + "ch");
 
             ClipItem item = _store.Add(text);
             if (item != null)
@@ -523,7 +540,24 @@ namespace JqbClipboard
             }
         }
 
-        private static Icon CreateTrayIcon()
+        /// <summary>优先使用编译进 exe 的图标（/win32icon），取不到时退回自绘图标。</summary>
+        private static Icon LoadAppIcon()
+        {
+            try
+            {
+                Icon extracted = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+                if (extracted != null)
+                {
+                    return extracted;
+                }
+            }
+            catch (Exception)
+            {
+            }
+            return CreateFallbackIcon();
+        }
+
+        private static Icon CreateFallbackIcon()
         {
             Bitmap bitmap = new Bitmap(32, 32);
             using (Graphics graphics = Graphics.FromImage(bitmap))
@@ -557,6 +591,7 @@ namespace JqbClipboard
                 _disposed = true;
                 _saveTimer.Stop();
                 _restoreTimer.Stop();
+                _diagTimer.Stop();
                 SaveHistory();
                 _tray.Visible = false;
                 _tray.Dispose();
@@ -564,6 +599,7 @@ namespace JqbClipboard
                 _messages.Dispose();
                 _saveTimer.Dispose();
                 _restoreTimer.Dispose();
+                _diagTimer.Dispose();
                 _icon.Dispose();
             }
             base.Dispose(disposing);

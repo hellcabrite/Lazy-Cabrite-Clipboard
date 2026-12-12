@@ -35,6 +35,7 @@ $coreFiles = @(
     'PasteRestorePolicy.cs'
     'PanelPlacement.cs'
     'LogTrimmer.cs'
+    'StoragePathResolver.cs'
 ) | ForEach-Object { Join-Path $coreDir $_ }
 
 $appFiles = @(
@@ -75,8 +76,21 @@ $appArgs = @(
     "/r:$fw\System.Drawing.dll"
     "/r:$fw\System.Windows.Forms.dll"
     "/r:$coreOut"
+    "/win32manifest:$root\app.manifest"
+    "/win32icon:$root\assets\app.ico"
 ) + $appFiles
 Invoke-Csc -Arguments $appArgs -Label 'app JqbClipboard.exe'
+
+# 校验 exe 内嵌清单：必须以普通用户权限运行（asInvoker），且不能残留提权声明。
+Write-Host "Verifying embedded manifest ..." -ForegroundColor Cyan
+$embedded = [Text.Encoding]::UTF8.GetString([IO.File]::ReadAllBytes($appOut))
+if ($embedded -notmatch 'requestedExecutionLevel level="asInvoker"') {
+    throw "app.manifest 未声明 asInvoker：程序会以非普通权限运行"
+}
+if ($embedded -match 'requireAdministrator') {
+    throw "exe 内嵌清单仍含 requireAdministrator"
+}
+Write-Host "  requestedExecutionLevel = asInvoker (普通用户权限)" -ForegroundColor Green
 
 $testArgs = @(
     '/nologo', '/target:exe', '/optimize-', '/warn:4'

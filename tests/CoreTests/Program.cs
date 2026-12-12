@@ -196,6 +196,14 @@ namespace JqbClipboard.Tests
                 Check("限制为 0 返回空", LogTrimmer.TrimToLast("a\n", 0) == string.Empty);
             });
 
+            Run("StoragePathResolver 优先可写目录，否则回退", delegate
+            {
+                Check("可写时用首选目录", StoragePathResolver.Resolve(@"C:\a", @"C:\b", delegate { return true; }) == @"C:\a");
+                Check("不可写时回退", StoragePathResolver.Resolve(@"C:\a", @"C:\b", delegate { return false; }) == @"C:\b");
+                Check("首选为空时回退", StoragePathResolver.Resolve("", @"C:\b", delegate { return true; }) == @"C:\b");
+                Check("探测抛异常时回退", StoragePathResolver.Resolve(@"C:\a", @"C:\b", delegate(string path) { throw new InvalidOperationException(); }) == @"C:\b");
+            });
+
             Console.WriteLine();
             Console.WriteLine("通过: " + _passed + "，失败: " + _failed);
             return _failed == 0 ? 0 : 1;

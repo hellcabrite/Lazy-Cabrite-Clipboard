@@ -25,8 +25,25 @@ namespace JqbClipboard
         {
             get
             {
-                return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "JqbClipboard");
+                if (_dataDirectory == null)
+                {
+                    string preferred = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "JqbClipboard");
+                    string fallback = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "data");
+                    _dataDirectory = StoragePathResolver.Resolve(preferred, fallback, IsDirectoryWritable);
+                }
+                return _dataDirectory;
             }
+        }
+
+        private static string _dataDirectory;
+
+        private static bool IsDirectoryWritable(string directory)
+        {
+            Directory.CreateDirectory(directory);
+            string probe = Path.Combine(directory, ".write-probe");
+            File.WriteAllText(probe, "ok");
+            File.Delete(probe);
+            return true;
         }
 
         public static string SettingsFile
