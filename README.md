@@ -146,3 +146,12 @@ type "%LOCALAPPDATA%\JqbClipboard\app\smoke.log"
 - 热键（呼出 + 9 个快捷粘贴）都在设置面板里改；某个组合键注册失败时会在托盘/设置里提示，换成别的即可
 - 必须与目标程序同级或更高权限才能自动粘贴；目标级别更高时降级为「已复制，按 Ctrl+V」
 - 快捷粘贴取的是当前列表顺序（置顶项排在最前），搜索过滤不影响它
+
+## 关于作者
+
+懒蜥蜴软件（Lazy Cabrite Soft）——致力于开发免费轻量好用的软件。
+
+![懒蜥蜴软件](docs/social-preview-soft.png)
+
+- GitHub：[@hellcabrite](https://github.com/hellcabrite)
+- 项目问题与建议：欢迎在 [Issues](https://github.com/hellcabrite/Lazy-Cabrite-Clipboard/issues) 里提
