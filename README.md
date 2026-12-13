@@ -2,6 +2,8 @@
 
 Lazy Cabrite Clipboard
 
+![懒蜥蜴剪贴板](docs/social-preview.png)
+
 免费轻量的剪贴板工具，安装包仅 300K，可自定义 9 组快捷键直接粘贴。常驻托盘、自动记录复制过的文本，热键呼出面板，搜索后回车直接粘贴回原来的窗口。
 
 ![历史面板](docs/screenshot-panel.png)
