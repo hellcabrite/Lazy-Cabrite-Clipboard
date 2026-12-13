@@ -53,15 +53,14 @@ namespace JqbClipboard
         private Point _gripStart;
         private Size _gripStartSize;
 
-        /// <summary>状态栏里那句「1-9 = 什么」，由主程序按实际注册成功的组合键设置。</summary>
-        public string QuickPasteHint { get; set; }
+        private const string SearchPlaceholder = "搜索剪切板历史";
+        private static readonly Color PlaceholderText = Color.FromArgb(120, 120, 120);
 
         /// <summary>用户拖右下角改完大小后触发，供主程序保存尺寸。</summary>
         public event EventHandler PanelSizeCommitted;
 
         public HistoryForm(HistoryStore store, Action<ClipItem> onActivate)
         {
-            QuickPasteHint = "1-9 = 快捷粘贴";
             if (store == null)
             {
                 throw new ArgumentNullException("store");
@@ -71,7 +70,8 @@ namespace JqbClipboard
 
             _titleFont = new Font("Verdana", 9.75F, FontStyle.Regular, GraphicsUnit.Point);
             _subFont = new Font("Verdana", 7.5F, FontStyle.Regular, GraphicsUnit.Point);
-            _searchFont = new Font("Verdana", 10F, FontStyle.Regular, GraphicsUnit.Point);
+            // 搜索框文字按像素给字号：11px。Verdana 11px 约等于 8.25pt。
+            _searchFont = new Font("Verdana", 11F, FontStyle.Regular, GraphicsUnit.Pixel);
             _slotFont = new Font("Verdana", 7.5F, FontStyle.Regular, GraphicsUnit.Point);
 
             Text = "Jqb 剪贴板历史";
@@ -118,7 +118,11 @@ namespace JqbClipboard
             _searchHost.BackColor = SearchBack;
             _searchHost.Padding = new Padding(12, 9, 12, 9);
 
-            _search = new TextBox();
+            SearchBox search = new SearchBox();
+            _search = search;
+            search.PlaceholderText = SearchPlaceholder;
+            search.PlaceholderColor = PlaceholderText;
+            search.IconColor = PlaceholderText;
             _search.Dock = DockStyle.Fill;
             _search.BorderStyle = BorderStyle.None;
             _search.BackColor = SearchBack;
@@ -364,12 +368,11 @@ namespace JqbClipboard
 
         private string BuildStatusText()
         {
-            string hint = QuickPasteHint;
-            if (Width >= 460)
+            if (Width >= 330)
             {
-                return "Enter 粘贴 · Del 删除 · Ctrl+P 置顶 · Esc 关闭 · " + hint;
+                return "Enter 粘贴 · Del 删除 · Ctrl+P 置顶 · Esc 关闭";
             }
-            return "Enter 粘贴 · Del 删除 · " + hint;
+            return "Enter 粘贴 · Del 删除 · Esc 关闭";
         }
 
         private string CountText()
@@ -597,6 +600,61 @@ namespace JqbClipboard
                 _slotFont.Dispose();
             }
             base.Dispose(disposing);
+        }
+
+        /// <summary>
+        /// 搜索框：为空时在光标左侧画一个灰色放大镜，后面跟浅灰提示文字。
+        /// 提示画在编辑框自己的 WM_PAINT 里，放在外面的面板上会被编辑框盖住。
+        /// </summary>
+        private sealed class SearchBox : TextBox
+        {
+            private const int WmPaint = 0x000F;
+            private const int EmSetMargins = 0xD3;
+            private const int EcLeftMargin = 0x0001;
+            private const int IconGutter = 20;
+
+            public string PlaceholderText { get; set; }
+            public Color PlaceholderColor { get; set; }
+            public Color IconColor { get; set; }
+
+            protected override void OnHandleCreated(EventArgs e)
+            {
+                base.OnHandleCreated(e);
+                // 给放大镜留出 20px 左边距，键入的文字和光标都从图标右边开始。
+                NativeMethods.SendMessage(Handle, EmSetMargins, (IntPtr)EcLeftMargin, (IntPtr)IconGutter);
+            }
+
+            protected override void WndProc(ref Message m)
+            {
+                base.WndProc(ref m);
+                if (m.Msg == WmPaint && Text.Length == 0 && !string.IsNullOrEmpty(PlaceholderText))
+                {
+                    using (Graphics g = Graphics.FromHwnd(Handle))
+                    {
+                        DrawMagnifier(g);
+                        TextRenderer.DrawText(
+                            g,
+                            PlaceholderText,
+                            Font,
+                            new Point(IconGutter, (ClientSize.Height - Font.Height) / 2),
+                            PlaceholderColor,
+                            TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
+                    }
+                }
+            }
+
+            private void DrawMagnifier(Graphics g)
+            {
+                SmoothingMode previous = g.SmoothingMode;
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                int cy = ClientSize.Height / 2;
+                using (Pen pen = new Pen(IconColor, 1.4f))
+                {
+                    g.DrawEllipse(pen, 3.5f, cy - 5.5f, 7f, 7f);
+                    g.DrawLine(pen, 9.5f, cy + 0.5f, 12.5f, cy + 3.5f);
+                }
+                g.SmoothingMode = previous;
+            }
         }
     }
 }

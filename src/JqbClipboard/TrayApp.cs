@@ -97,7 +97,6 @@ namespace JqbClipboard
             List<string> quickFailures = RegisterQuickHotkeys();
 
             _form = new HistoryForm(_store, PasteItem);
-            _form.QuickPasteHint = BuildQuickHint();
             _form.ApplyPanelSize(_settings.PanelWidth, _settings.PanelHeight);
             _form.PanelSizeCommitted += delegate
             {
@@ -341,28 +340,6 @@ namespace JqbClipboard
                 }
             }
             return true;
-        }
-
-        /// <summary>状态栏那句「1-9 = 什么」，跟着实际生效的组合键走。</summary>
-        private string BuildQuickHint()
-        {
-            string[] keys = QuickPasteHotkeys.Normalize(_settings.QuickPasteHotkeys);
-            HotkeyConfig first;
-            if (!HotkeyConfig.TryParse(keys[0], out first))
-            {
-                return "1-9 = 快捷粘贴";
-            }
-            for (int i = 1; i < keys.Length; i++)
-            {
-                HotkeyConfig current;
-                if (!HotkeyConfig.TryParse(keys[i], out current)
-                    || current.Modifiers != first.Modifiers
-                    || current.VirtualKey != (uint)(0x30 + i + 1))
-                {
-                    return "1-9 = 快捷粘贴";
-                }
-            }
-            return "1-9 = " + HotkeyConfig.FormatModifiers(first.Modifiers) + "+数字";
         }
 
         /// <summary>按下「贴第 N 条」热键：直接粘到当前前台窗口，不弹面板。</summary>
@@ -788,7 +765,6 @@ namespace JqbClipboard
             _settings.QuickPasteHotkeys = QuickPasteHotkeys.Normalize(form.QuickHotkeysValue);
             _settings.MoveToTopOnPaste = form.MoveToTopValue;
             List<string> quickFailures = RegisterQuickHotkeys();
-            _form.QuickPasteHint = BuildQuickHint();
             if (quickFailures.Count > 0)
             {
                 MessageBox.Show(
