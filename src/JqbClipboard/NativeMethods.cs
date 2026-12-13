@@ -13,6 +13,10 @@ namespace JqbClipboard
 
         public const ushort VK_CONTROL = 0x11;
         public const ushort VK_V = 0x56;
+        public const int VK_SHIFT = 0x10;
+        public const int VK_MENU = 0x12;
+        public const int VK_LWIN = 0x5B;
+        public const int VK_RWIN = 0x5C;
 
         [StructLayout(LayoutKind.Sequential)]
         public struct KEYBDINPUT
@@ -100,6 +104,44 @@ namespace JqbClipboard
         /// <summary>按键是否按下（Win 键不在 .NET 的 ModifierKeys 里，得单独查）。</summary>
         [DllImport("user32.dll")]
         public static extern short GetKeyState(int virtualKey);
+
+        [DllImport("user32.dll")]
+        private static extern short GetAsyncKeyState(int virtualKey);
+
+        /// <summary>
+        /// 物理上是否还按着 Shift / Ctrl / Alt / Win。
+        /// 快捷粘贴热键是「修饰键 + 数字」，用户按下数字那一刻修饰键往往还按着；
+        /// 这时直接注入 Ctrl+V，目标窗口实际收到的是 Shift+Alt+Ctrl+V，什么都不会发生。
+        /// </summary>
+        public static bool IsModifierDown()
+        {
+            return IsDown(VK_SHIFT)
+                || IsDown(VK_CONTROL)
+                || IsDown(VK_MENU)
+                || IsDown(VK_LWIN)
+                || IsDown(VK_RWIN);
+        }
+
+        private static bool IsDown(int virtualKey)
+        {
+            return (GetAsyncKeyState(virtualKey) & 0x8000) != 0;
+        }
+
+        /// <summary>等到修饰键都松开再返回，最多等 timeoutMs（返回是否等到了）。</summary>
+        public static bool WaitForModifiersReleased(int timeoutMs)
+        {
+            int waited = 0;
+            while (IsModifierDown())
+            {
+                if (waited >= timeoutMs)
+                {
+                    return false;
+                }
+                System.Threading.Thread.Sleep(10);
+                waited += 10;
+            }
+            return true;
+        }
 
         /// <summary>向当前前台窗口发送一次 Ctrl+V，返回成功注入的按键事件数（4 表示全部成功）。</summary>
         public static uint SendPasteKeystroke()

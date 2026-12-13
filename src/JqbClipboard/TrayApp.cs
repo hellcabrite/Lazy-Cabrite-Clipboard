@@ -478,6 +478,12 @@ namespace JqbClipboard
             }
 
             Thread.Sleep(40);
+            // 用户按的是 Shift+Alt+数字，触发时这两个键还按着。等它们松开再发 Ctrl+V，
+            // 否则目标程序收到的是 Shift+Alt+Ctrl+V，等于没按。
+            if (!NativeMethods.WaitForModifiersReleased(1200))
+            {
+                LogPaste("warn: 修饰键一直没松开，仍然尝试粘贴");
+            }
             uint sent = NativeMethods.SendPasteKeystroke();
             int sendError = Marshal.GetLastWin32Error();
             LogPaste("sendinput sent=" + sent + "/4 err=" + sendError);
