@@ -43,8 +43,22 @@ namespace JqbClipboard
             {
                 if (_dataDirectory == null)
                 {
+                    string baseDir = AppDomain.CurrentDomain.BaseDirectory;
                     string preferred = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "JqbClipboard");
-                    string fallback = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "data");
+
+                    // 便携版：exe 旁边放一个 portable.dat，数据就存在 exe 旁的 data 目录里；
+                    // 也可以用环境变量 JQB_DATA_DIR 指定任意目录（U 盘、同步盘）。
+                    string envDir = Environment.GetEnvironmentVariable("JQB_DATA_DIR");
+                    if (!string.IsNullOrEmpty(envDir))
+                    {
+                        preferred = envDir;
+                    }
+                    else if (File.Exists(Path.Combine(baseDir, "portable.dat")))
+                    {
+                        preferred = Path.Combine(baseDir, "data");
+                    }
+
+                    string fallback = Path.Combine(baseDir, "data");
                     _dataDirectory = StoragePathResolver.Resolve(preferred, fallback, IsDirectoryWritable);
                 }
                 return _dataDirectory;

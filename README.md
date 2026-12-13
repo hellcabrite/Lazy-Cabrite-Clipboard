@@ -6,6 +6,8 @@ Lazy Cabrite Clipboard
 
 免费轻量的剪贴板工具，安装包仅 300K，可自定义 9 组快捷键直接粘贴。常驻托盘、自动记录复制过的文本，热键呼出面板，搜索后回车直接粘贴回原来的窗口。
 
+![演示：复制、Ctrl+` 呼出、输入关键字、回车粘贴](docs/demo.gif)
+
 ![历史面板](docs/screenshot-panel.png)
 
 ## 系统要求
@@ -25,6 +27,7 @@ Lazy Cabrite Clipboard
 
 主程序自身要求管理员权限（原因见「权限」），首次运行 Windows 可能弹一次 UAC 确认。
 
+**不想安装**：下载 `LazyCabriteClipboard-<版本>-portable.zip`，解压到任意可写目录（U 盘也行），双击 `JqbClipboard.exe` 直接运行。历史与设置存在文件夹内的 `data\`，拷走文件夹就是完整的配置。
 
 基于 .NET Framework 4.8 + WinForms，用系统自带的 `csc.exe` 编译，**不需要安装 .NET SDK**，产物只有 `JqbClipboard.exe` 和 `JqbClipboard.Core.dll` 两个文件。
 
