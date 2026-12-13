@@ -21,7 +21,7 @@ Lazy Cabrite Clipboard
 - 程序装到 `%LOCALAPPDATA%\JqbClipboard\app`，写文件不需要管理员权限
 - 自动建桌面和开始菜单快捷方式，图标取自包内 `logo.ico`
 - 装完自动启动；开始菜单里带「卸载 懒蜥蜴剪贴板」
-- 静默安装 `JqbClipboard-Setup-1.0.0.exe /silent`，静默卸载加 `/uninstall`
+- 静默安装 `JqbClipboard-Setup-<版本>.exe /silent`，静默卸载加 `/uninstall`
 
 主程序自身要求管理员权限（原因见「权限」），首次运行 Windows 可能弹一次 UAC 确认。
 

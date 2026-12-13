@@ -4,14 +4,14 @@
 
     Usage:
         powershell -ExecutionPolicy Bypass -File package.ps1
-        powershell -ExecutionPolicy Bypass -File package.ps1 -Version 1.0.1
+        powershell -ExecutionPolicy Bypass -File package.ps1 -Version 1.1.1
 
     产物：
         dist\JqbClipboard-Setup-<Version>.exe             安装程序（图标取 assets\app.ico）
         dist\LazyCabriteClipboard-<Version>-win.zip       发布用的 zip（含 setup、README、logo）
 #>
 param(
-    [string]$Version = '1.0.0'
+    [string]$Version = '1.1.0'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -66,9 +66,11 @@ if ($LASTEXITCODE -ne 0) { throw 'setup exe build failed' }
 Copy-Item -LiteralPath $setupOut -Destination $release -Force
 Copy-Item -LiteralPath (Join-Path $root 'README.md') -Destination $release -Force
 Copy-Item -LiteralPath (Join-Path $root 'assets\app.ico') -Destination (Join-Path $release 'logo.ico') -Force
-# README 里引用了 docs/screenshot-panel.png，跟着一起放进去，解压后图不会丢。
+# README 里引用了 docs 下的图，跟着一起放进去，解压后图不会丢。
 New-Item -ItemType Directory -Force -Path (Join-Path $release 'docs') | Out-Null
-Copy-Item -LiteralPath (Join-Path $root 'docs\screenshot-panel.png') -Destination (Join-Path $release 'docs') -Force
+foreach ($img in @('screenshot-panel.png')) {
+    Copy-Item -LiteralPath (Join-Path $root "docs\$img") -Destination (Join-Path $release 'docs') -Force
+}
 
 $zip = Join-Path $dist "LazyCabriteClipboard-$Version-win.zip"
 if (Test-Path $zip) { Remove-Item -LiteralPath $zip -Force }
