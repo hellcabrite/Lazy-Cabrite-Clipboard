@@ -140,14 +140,14 @@ namespace JqbClipboard
 
             _tray = new NotifyIcon();
             _tray.Icon = _icon;
-            _tray.Text = "Jqb 剪贴板历史";
+            _tray.Text = "懒蜥蜴剪切板";
             _tray.Visible = true;
             _tray.ContextMenuStrip = BuildMenu();
             _tray.DoubleClick += delegate { TogglePanel(); };
 
             if (!string.IsNullOrEmpty(HotkeyError))
             {
-                _tray.BalloonTipTitle = "Jqb 剪贴板历史";
+                _tray.BalloonTipTitle = "懒蜥蜴剪切板";
                 _tray.BalloonTipText = HotkeyError;
                 _tray.ShowBalloonTip(5000);
             }
@@ -587,7 +587,7 @@ namespace JqbClipboard
             using (SaveFileDialog dialog = new SaveFileDialog())
             {
                 dialog.Title = "备份剪贴板数据";
-                dialog.Filter = "Jqb 备份文件 (*.json)|*.json|所有文件 (*.*)|*.*";
+                dialog.Filter = "懒蜥蜴剪切板 备份 (*.json)|*.json|所有文件 (*.*)|*.*";
                 dialog.FileName = HistoryBundle.SuggestFileName(DateTime.Now);
                 dialog.InitialDirectory = GetDefaultFolder();
                 dialog.OverwritePrompt = true;
@@ -602,7 +602,7 @@ namespace JqbClipboard
                     if (error != null)
                     {
                         LogPaste("backup failed: " + error);
-                        MessageBox.Show("备份失败：" + error, "Jqb 剪贴板历史", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                        MessageBox.Show("备份失败：" + error, "懒蜥蜴剪切板", MessageBoxButtons.OK, MessageBoxIcon.Error);
                         return;
                     }
                     LogPaste("backup " + count + " items -> " + dialog.FileName);
@@ -611,7 +611,7 @@ namespace JqbClipboard
                 catch (Exception ex)
                 {
                     LogPaste("backup failed: " + ex.Message);
-                    MessageBox.Show("备份失败：" + ex.Message, "Jqb 剪贴板历史", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    MessageBox.Show("备份失败：" + ex.Message, "懒蜥蜴剪切板", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 }
             }
         }
@@ -665,7 +665,7 @@ namespace JqbClipboard
             using (OpenFileDialog dialog = new OpenFileDialog())
             {
                 dialog.Title = "还原剪贴板数据";
-                dialog.Filter = "Jqb 备份文件 (*.json)|*.json|所有文件 (*.*)|*.*";
+                dialog.Filter = "懒蜥蜴剪切板 备份 (*.json)|*.json|所有文件 (*.*)|*.*";
                 dialog.InitialDirectory = GetDefaultFolder();
                 dialog.CheckFileExists = true;
                 if (dialog.ShowDialog() != DialogResult.OK)
@@ -680,24 +680,24 @@ namespace JqbClipboard
                     string json = File.ReadAllText(dialog.FileName, Encoding.UTF8);
                     if (!HistoryBundle.TryParse(json, out parsed, out error))
                     {
-                        MessageBox.Show(error, "Jqb 剪贴板历史", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                        MessageBox.Show(error, "懒蜥蜴剪切板", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                         return;
                     }
                 }
                 catch (Exception ex)
                 {
-                    MessageBox.Show("读取备份失败：" + ex.Message, "Jqb 剪贴板历史", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    MessageBox.Show("读取备份失败：" + ex.Message, "懒蜥蜴剪切板", MessageBoxButtons.OK, MessageBoxIcon.Error);
                     return;
                 }
 
                 if (parsed.Count == 0)
                 {
-                    MessageBox.Show("这个备份里没有任何记录，已取消还原。", "Jqb 剪贴板历史", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    MessageBox.Show("这个备份里没有任何记录，已取消还原。", "懒蜥蜴剪切板", MessageBoxButtons.OK, MessageBoxIcon.Information);
                     return;
                 }
 
                 string question = "将用备份中的 " + parsed.Count + " 条记录替换当前的 " + _store.Count + " 条记录。\n\n还原前会自动把当前数据另存一份到数据目录，确定继续吗？";
-                if (MessageBox.Show(question, "Jqb 剪贴板历史", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK)
+                if (MessageBox.Show(question, "懒蜥蜴剪切板", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK)
                 {
                     return;
                 }
@@ -707,7 +707,7 @@ namespace JqbClipboard
                 LogPaste("restore " + parsed.Count + " items from " + dialog.FileName + " result=" + (error == null ? "ok" : error) + " previous saved to " + (safetyCopy ?? "failed"));
                 if (error != null)
                 {
-                    MessageBox.Show("还原失败：" + error, "Jqb 剪贴板历史", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    MessageBox.Show("还原失败：" + error, "懒蜥蜴剪切板", MessageBoxButtons.OK, MessageBoxIcon.Error);
                     return;
                 }
 
@@ -758,7 +758,7 @@ namespace JqbClipboard
                 if (!TryRegisterHotkey(wantedHotkey))
                 {
                     TryRegisterHotkey(previousHotkey);
-                    MessageBox.Show("热键 " + wantedHotkey + " 无法注册（可能被其它程序占用），已保留原来的 " + previousHotkey + "。", "Jqb 剪贴板历史", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    MessageBox.Show("热键 " + wantedHotkey + " 无法注册（可能被其它程序占用），已保留原来的 " + previousHotkey + "。", "懒蜥蜴剪切板", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 }
             }
 
@@ -781,7 +781,7 @@ namespace JqbClipboard
             {
                 MessageBox.Show(
                     "以下快捷热键没能注册（大概率被别的程序占用了）：\n\n" + string.Join("\n", quickFailures.ToArray()) + "\n\n可以在「快捷键」页换一个组合键。",
-                    "Jqb 剪贴板历史",
+                    "懒蜥蜴剪切板",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Warning);
             }
@@ -871,7 +871,7 @@ namespace JqbClipboard
             ToolStripMenuItem clear = new ToolStripMenuItem("清空所有未置顶记录");
             clear.Click += delegate
             {
-                if (MessageBox.Show("确定清空所有未置顶的历史记录吗？置顶的记录会保留。", "Jqb 剪贴板历史", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) == DialogResult.OK)
+                if (MessageBox.Show("确定清空所有未置顶的历史记录吗？置顶的记录会保留。", "懒蜥蜴剪切板", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) == DialogResult.OK)
                 {
                     int removed = _store.ClearUnpinned();
                     SaveHistory();
@@ -884,7 +884,7 @@ namespace JqbClipboard
             ToolStripMenuItem clearAll = new ToolStripMenuItem("清空全部记录");
             clearAll.Click += delegate
             {
-                if (MessageBox.Show("确定清空全部历史记录吗？置顶的记录也会被删除，此操作不可撤销（建议先备份）。", "Jqb 剪贴板历史", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning) == DialogResult.OK)
+                if (MessageBox.Show("确定清空全部历史记录吗？置顶的记录也会被删除，此操作不可撤销（建议先备份）。", "懒蜥蜴剪切板", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning) == DialogResult.OK)
                 {
                     int removed = _store.Clear();
                     SaveHistory();

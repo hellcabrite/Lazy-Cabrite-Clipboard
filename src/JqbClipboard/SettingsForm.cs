@@ -74,7 +74,7 @@ namespace JqbClipboard
 
         public SettingsForm(int maxItems, string hotkey, bool restoreClipboard, bool autoStart, string[] quickHotkeys, bool moveToTopOnPaste)
         {
-            Text = "Jqb 设置";
+            Text = "懒蜥蜴剪切板 设置";
             Icon = AppIcon.Load();
             Font = new Font("Microsoft YaHei UI", 9F);
             FormBorderStyle = FormBorderStyle.FixedDialog;
@@ -103,7 +103,7 @@ namespace JqbClipboard
             _quickHotkeys = new HotkeyTextBox[QuickPasteHotkeys.Count];
             BuildHotkeyPage(_hotkeyPage, quickHotkeys, moveToTopOnPaste, out _moveToTop);
 
-            TabPage aboutPage = new TabPage("关于Jqb");
+            TabPage aboutPage = new TabPage("关于");
             aboutPage.BackColor = SystemColors.Control;
             tabs.TabPages.Add(aboutPage);
             BuildAboutPage(aboutPage);

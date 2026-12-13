@@ -77,7 +77,7 @@ namespace JqbClipboard
             // 状态栏的英文和数字用 Tahoma（中文会自动回退到中文字体）。
             _statusFont = new Font("Tahoma", 7.5F, FontStyle.Regular, GraphicsUnit.Point);
 
-            Text = "Jqb 剪贴板历史";
+            Text = "懒蜥蜴剪切板";
             Icon = AppIcon.Load();
             FormBorderStyle = FormBorderStyle.None;
             ShowInTaskbar = true;

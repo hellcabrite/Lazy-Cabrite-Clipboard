@@ -1,4 +1,4 @@
-#Requires -Version 5.1
+﻿#Requires -Version 5.1
 <#
     Build JqbClipboard with the .NET Framework compiler bundled with Windows.
     No .NET SDK required.

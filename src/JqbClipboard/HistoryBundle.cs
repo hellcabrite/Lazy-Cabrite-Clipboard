@@ -128,7 +128,7 @@ namespace JqbClipboard.Core
         /// <summary>备份文件的默认文件名，带上时间便于区分多份备份。</summary>
         public static string SuggestFileName(DateTime now)
         {
-            return "JqbClipboard-备份-" + now.ToString("yyyyMMdd-HHmmss") + ".json";
+            return "懒蜥蜴剪切板-备份-" + now.ToString("yyyyMMdd-HHmmss") + ".json";
         }
     }
 }
