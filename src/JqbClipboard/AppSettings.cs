@@ -122,7 +122,7 @@ namespace JqbClipboard
 
             QuickPasteHotkeys = Core.QuickPasteHotkeys.Normalize(QuickPasteHotkeys);
 
-            if (PanelWidth < 240 || PanelWidth > 1200)
+            if (PanelWidth < 320 || PanelWidth > 1200)
             {
                 PanelWidth = 360;
             }

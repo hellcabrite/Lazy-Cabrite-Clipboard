@@ -18,6 +18,7 @@ namespace JqbClipboard
     {
         private const string RunKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
         private const string RunValueName = "JqbClipboard";
+        private const string StartupApprovedPath = @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
         private static readonly string PasteLogPath = Path.Combine(AppSettings.DataDirectory, "paste.log");
 
         private readonly AppSettings _settings;
@@ -169,6 +170,17 @@ namespace JqbClipboard
             {
                 // 本机常用程序多以管理员身份运行，普通权限注入不进去，先记日志便于排查。
                 LogPaste("startup: 非管理员权限，无法自动粘贴到以管理员身份运行的程序");
+            }
+
+            // 设置里勾了开机自启，但注册表项丢了或还指着旧路径（程序挪过位置），这里补回来。
+            if (_persist && _settings.StartWithWindows && !IsAutoStartEnabled())
+            {
+                bool repaired = SetAutoStart(true);
+                LogPaste("startup: 修复开机自启 " + (repaired ? "ok" : "失败"));
+            }
+            if (_autoStartItem != null)
+            {
+                _autoStartItem.Checked = IsAutoStartEnabled();
             }
 
             _diagTimer = new Timer();
@@ -776,8 +788,15 @@ namespace JqbClipboard
 
             if (IsAutoStartEnabled() != form.AutoStartValue)
             {
-                SetAutoStart(form.AutoStartValue);
-                _autoStartItem.Checked = IsAutoStartEnabled();
+                bool ok = SetAutoStart(form.AutoStartValue);
+                if (!ok)
+                {
+                    MessageBox.Show(
+                        "开机自启设置没能写进注册表，可能被杀毒软件拦了。\n可以改用「任务计划程序」手动添加。",
+                        "设置失败",
+                        MessageBoxButtons.OK,
+                        MessageBoxIcon.Warning);
+                }
             }
 
             _settings.Save();
@@ -827,7 +846,17 @@ namespace JqbClipboard
 
             _autoStartItem.CheckOnClick = true;
             _autoStartItem.Checked = IsAutoStartEnabled();
-            _autoStartItem.Click += delegate { SetAutoStart(_autoStartItem.Checked); };
+            _autoStartItem.Click += delegate
+            {
+                bool wanted = _autoStartItem.Checked;
+                if (!SetAutoStart(wanted))
+                {
+                    ShowBalloon(
+                        wanted ? "开机自启没设置成功" : "开机自启没取消成功",
+                        "注册表项写入失败，可能被杀毒软件拦截。",
+                        6000);
+                }
+            };
             menu.Items.Add(_autoStartItem);
 
             _restoreItem.CheckOnClick = true;
@@ -1016,8 +1045,31 @@ namespace JqbClipboard
                     {
                         return false;
                     }
-                    return key.GetValue(RunValueName) != null;
+                    string value = key.GetValue(RunValueName) as string;
+                    if (value == null)
+                    {
+                        return false;
+                    }
+                    // 程序换过位置的话旧路径已经指不到自己，等于没自启。
+                    if (!string.Equals(value, Quote(Application.ExecutablePath), StringComparison.OrdinalIgnoreCase))
+                    {
+                        return false;
+                    }
                 }
+
+                // 任务管理器「启动」里被禁用时，Run 值还在但不会真的启动。
+                using (RegistryKey approved = Registry.CurrentUser.OpenSubKey(StartupApprovedPath, false))
+                {
+                    if (approved != null)
+                    {
+                        byte[] state = approved.GetValue(RunValueName) as byte[];
+                        if (state != null && state.Length > 0 && state[0] == 3)
+                        {
+                            return false;
+                        }
+                    }
+                }
+                return true;
             }
             catch (Exception)
             {
@@ -1025,7 +1077,8 @@ namespace JqbClipboard
             }
         }
 
-        private void SetAutoStart(bool enabled)
+        /// <summary>写入/删除 HKCU 的 Run 项，写完回读确认，返回是否已生效。</summary>
+        private bool SetAutoStart(bool enabled)
         {
             try
             {
@@ -1033,24 +1086,55 @@ namespace JqbClipboard
                 {
                     if (key == null)
                     {
-                        return;
+                        return false;
                     }
                     if (enabled)
                     {
-                        key.SetValue(RunValueName, "\"" + Application.ExecutablePath + "\"");
+                        key.SetValue(RunValueName, Quote(Application.ExecutablePath));
+                        // 清掉「已被任务管理器禁用」的标记，否则写进去也不会运行。
+                        using (RegistryKey approved = Registry.CurrentUser.OpenSubKey(StartupApprovedPath, true))
+                        {
+                            if (approved != null)
+                            {
+                                approved.DeleteValue(RunValueName, false);
+                            }
+                        }
                     }
                     else
                     {
                         key.DeleteValue(RunValueName, false);
                     }
                 }
+
                 _settings.StartWithWindows = enabled;
-                _settings.Save();
+                if (_persist)
+                {
+                    _settings.Save();
+                }
+
+                bool actual = IsAutoStartEnabled();
+                if (_autoStartItem != null)
+                {
+                    _autoStartItem.Checked = actual;
+                }
+                LogPaste("autostart set=" + enabled + " actual=" + actual
+                    + (actual == enabled ? string.Empty : " 失败"));
+                return actual == enabled;
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                _autoStartItem.Checked = IsAutoStartEnabled();
+                LogPaste("autostart set=" + enabled + " 异常 " + ex.Message);
+                if (_autoStartItem != null)
+                {
+                    _autoStartItem.Checked = IsAutoStartEnabled();
+                }
+                return false;
             }
+        }
+
+        private static string Quote(string value)
+        {
+            return "\"" + value + "\"";
         }
 
         /// <summary>优先使用编译进 exe 的图标（/win32icon），取不到时退回自绘图标。</summary>

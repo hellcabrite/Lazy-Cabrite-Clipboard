@@ -24,7 +24,7 @@ namespace JqbClipboard
         private const int VisibleRows = 10;
         private const int SearchHeight = 44;
         private const int StatusHeight = 26;
-        private const int MinWidth = 240;
+        private const int MinWidth = 320;
         private const int MinHeight = 160;
         private const int MaxWidth = 1200;
         private const int MaxHeight = 1600;
