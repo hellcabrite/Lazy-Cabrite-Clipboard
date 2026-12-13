@@ -48,7 +48,7 @@ powershell -ExecutionPolicy Bypass -File build.ps1 -Test
 
 ## 使用
 
-双击 `run.cmd`（或 `%LOCALAPPDATA%\JqbClipboard\app\JqbClipboard.exe`）后，托盘会出现蓝色 `J` 图标。
+用安装包装好（或从源码跑 `run.cmd`）后，托盘会出现蓝色剪贴板图标。
 
 
 | 操作                           | 效果                                   |
