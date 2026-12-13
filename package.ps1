@@ -8,7 +8,7 @@
 
     产物：
         dist\JqbClipboard-Setup-<Version>.exe             安装程序（图标取 assets\app.ico）
-        dist\LazyCabriteClipboard-<Version>-win.zip       发布用的 zip（含 setup、README、logo）
+        dist\LayzCabriteClipboard-<Version>-win.zip       发布用的 zip（含 setup、README、logo）
 #>
 param(
     [string]$Version = '1.0.0'
@@ -26,7 +26,7 @@ $fw = Split-Path -Parent $csc
 $dist = Join-Path $root 'dist'
 $stage = Join-Path $dist 'stage'
 $payload = Join-Path $stage 'payload'
-$release = Join-Path $dist "LazyCabriteClipboard-$Version-win"
+$release = Join-Path $dist "LayzCabriteClipboard-$Version-win"
 $setupName = "JqbClipboard-Setup-$Version.exe"
 
 foreach ($dir in @($dist, $stage, $payload, $release)) {
@@ -66,8 +66,11 @@ if ($LASTEXITCODE -ne 0) { throw 'setup exe build failed' }
 Copy-Item -LiteralPath $setupOut -Destination $release -Force
 Copy-Item -LiteralPath (Join-Path $root 'README.md') -Destination $release -Force
 Copy-Item -LiteralPath (Join-Path $root 'assets\app.ico') -Destination (Join-Path $release 'logo.ico') -Force
+# README 里引用了 docs/screenshot-panel.png，跟着一起放进去，解压后图不会丢。
+New-Item -ItemType Directory -Force -Path (Join-Path $release 'docs') | Out-Null
+Copy-Item -LiteralPath (Join-Path $root 'docs\screenshot-panel.png') -Destination (Join-Path $release 'docs') -Force
 
-$zip = Join-Path $dist "LazyCabriteClipboard-$Version-win.zip"
+$zip = Join-Path $dist "LayzCabriteClipboard-$Version-win.zip"
 if (Test-Path $zip) { Remove-Item -LiteralPath $zip -Force }
 Compress-Archive -Path (Join-Path $release '*') -DestinationPath $zip -CompressionLevel Optimal
 

@@ -1,12 +1,20 @@
 # 懒蜥蜴剪切板
 
-Lazy Cabrite Clipboard
+Layz Cabrite Clipboard
 
 一个Windows 剪贴板历史工具（最小可用版）。常驻托盘、记录复制过的文本、热键呼出面板、搜索后回车即可粘贴到原来的窗口。
 
+![历史面板](docs/screenshot-panel.png)
+
+## 系统要求
+
+- Windows 10 / 11（64 位）
+- .NET Framework 4.8：Win10 1903 以后和 Win11 自带，一般不用另装
+- 主程序需要管理员权限（原因见下面的「权限」），首次启动 Windows 可能弹一次 UAC 确认
+
 ## 安装
 
-下载 Releases 里的 `LazyCabriteClipboard-<版本>-win.zip`，解压后双击 `JqbClipboard-Setup-<版本>.exe`：
+下载 Releases 里的 `LayzCabriteClipboard-<版本>-win.zip`，解压后双击 `JqbClipboard-Setup-<版本>.exe`：
 
 - 程序装到 `%LOCALAPPDATA%\JqbClipboard\app`，写文件不需要管理员权限
 - 自动建桌面和开始菜单快捷方式，图标取自包内 `logo.ico`
