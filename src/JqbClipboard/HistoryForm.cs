@@ -45,6 +45,7 @@ namespace JqbClipboard
         private readonly Font _subFont;
         private readonly Font _searchFont;
         private readonly Font _slotFont;
+        private readonly Font _statusFont;
 
         private readonly List<ClipItem> _view = new List<ClipItem>();
         private bool _suppressFilter;
@@ -73,6 +74,8 @@ namespace JqbClipboard
             // 搜索框文字按像素给字号：11px。Verdana 11px 约等于 8.25pt。
             _searchFont = new Font("Verdana", 11F, FontStyle.Regular, GraphicsUnit.Pixel);
             _slotFont = new Font("Verdana", 7.5F, FontStyle.Regular, GraphicsUnit.Point);
+            // 状态栏的英文和数字用 Tahoma（中文会自动回退到中文字体）。
+            _statusFont = new Font("Tahoma", 7.5F, FontStyle.Regular, GraphicsUnit.Point);
 
             Text = "Jqb 剪贴板历史";
             Icon = AppIcon.Load();
@@ -99,7 +102,7 @@ namespace JqbClipboard
             _status.ForeColor = SecondaryText;
             _status.TextAlign = ContentAlignment.MiddleLeft;
             _status.Padding = new Padding(12, 0, 12, 0);
-            _status.Font = _subFont;
+            _status.Font = _statusFont;
             _status.Text = BuildStatusText();
             _statusHost.Controls.Add(_status);
 
@@ -108,7 +111,7 @@ namespace JqbClipboard
             _statusRight.BackColor = Color.FromArgb(30, 30, 30);
             _statusRight.ForeColor = SecondaryText;
             _statusRight.TextAlign = ContentAlignment.MiddleRight;
-            _statusRight.Font = _subFont;
+            _statusRight.Font = _statusFont;
             _statusHost.Controls.Add(_statusRight);
             _statusRight.BringToFront();
 
@@ -361,18 +364,28 @@ namespace JqbClipboard
 
         private void UpdateStatus()
         {
-            _status.Text = BuildStatusText();
             _statusRight.Text = CountText();
             LayoutStatusRight();
+            _status.Text = BuildStatusText();
         }
+
+        private const string StatusFull = "Enter 粘贴 · Del 删除 · Ctrl+P 置顶 · Esc 关闭";
+        private const string StatusBrief = "Enter 粘贴 · Del 删除 · Esc 关闭";
 
         private string BuildStatusText()
         {
-            if (Width >= 330)
+            if (_statusHost == null || _statusRight == null)
             {
-                return "Enter 粘贴 · Del 删除 · Ctrl+P 置顶 · Esc 关闭";
+                return StatusFull;
             }
-            return "Enter 粘贴 · Del 删除 · Esc 关闭";
+            // 状态栏左边 12px 内边距，右边要给条数和右下角抓手让位。
+            int available = _statusHost.ClientSize.Width - _statusRight.Width - GripSize - 3 - 24;
+            if (available <= 0)
+            {
+                return StatusFull;
+            }
+            int needed = TextRenderer.MeasureText(StatusFull, _statusFont, Size.Empty, TextFormatFlags.NoPadding).Width;
+            return needed <= available ? StatusFull : StatusBrief;
         }
 
         private string CountText()
@@ -598,6 +611,7 @@ namespace JqbClipboard
                 _subFont.Dispose();
                 _searchFont.Dispose();
                 _slotFont.Dispose();
+                _statusFont.Dispose();
             }
             base.Dispose(disposing);
         }
