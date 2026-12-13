@@ -74,7 +74,7 @@ namespace JqbClipboard
 
         public SettingsForm(int maxItems, string hotkey, bool restoreClipboard, bool autoStart, string[] quickHotkeys, bool moveToTopOnPaste)
         {
-            Text = "懒蜥蜴剪切板 设置";
+            Text = "懒蜥蜴剪贴板 设置";
             Icon = AppIcon.Load();
             Font = new Font("Microsoft YaHei UI", 9F);
             FormBorderStyle = FormBorderStyle.FixedDialog;

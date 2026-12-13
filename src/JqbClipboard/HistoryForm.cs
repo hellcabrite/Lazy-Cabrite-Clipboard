@@ -54,7 +54,7 @@ namespace JqbClipboard
         private Point _gripStart;
         private Size _gripStartSize;
 
-        private const string SearchPlaceholder = "搜索剪切板历史";
+        private const string SearchPlaceholder = "搜索剪贴板历史";
         private static readonly Color PlaceholderText = Color.FromArgb(120, 120, 120);
 
         /// <summary>用户拖右下角改完大小后触发，供主程序保存尺寸。</summary>
@@ -77,7 +77,7 @@ namespace JqbClipboard
             // 状态栏的英文和数字用 Tahoma（中文会自动回退到中文字体）。
             _statusFont = new Font("Tahoma", 7.5F, FontStyle.Regular, GraphicsUnit.Point);
 
-            Text = "懒蜥蜴剪切板";
+            Text = "懒蜥蜴剪贴板";
             Icon = AppIcon.Load();
             FormBorderStyle = FormBorderStyle.None;
             ShowInTaskbar = true;

@@ -10,13 +10,13 @@ using Microsoft.Win32;
 namespace JqbSetup
 {
     /// <summary>
-    /// 懒蜥蜴剪切板 Jqb 的安装程序。把自己内嵌的程序文件解包到
+    /// 懒蜥蜴剪贴板 Jqb 的安装程序。把自己内嵌的程序文件解包到
     /// %LOCALAPPDATA%\JqbClipboard\app，建快捷方式，然后启动主程序。
     /// 支持 /silent 静默安装、/uninstall 卸载。
     /// </summary>
     internal static class Program
     {
-        internal const string AppTitle = "懒蜥蜴剪切板";
+        internal const string AppTitle = "懒蜥蜴剪贴板";
         internal const string AppExe = "JqbClipboard.exe";
         internal const string AppDirName = "JqbClipboard";
         internal const string RunKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";

@@ -1,8 +1,8 @@
-# 懒蜥蜴剪切板
+# 懒蜥蜴剪贴板
 
 Lazy Cabrite Clipboard
 
-一个Windows 剪贴板历史工具（最小可用版）。常驻托盘、记录复制过的文本、热键呼出面板、搜索后回车即可粘贴到原来的窗口。
+免费轻量的剪贴板工具，安装包仅 300K，可自定义 9 组快捷键直接粘贴。常驻托盘、自动记录复制过的文本，热键呼出面板，搜索后回车直接粘贴回原来的窗口。
 
 ![历史面板](docs/screenshot-panel.png)
 
@@ -18,7 +18,7 @@ Lazy Cabrite Clipboard
 
 - 程序装到 `%LOCALAPPDATA%\JqbClipboard\app`，写文件不需要管理员权限
 - 自动建桌面和开始菜单快捷方式，图标取自包内 `logo.ico`
-- 装完自动启动；开始菜单里带「卸载 懒蜥蜴剪切板」
+- 装完自动启动；开始菜单里带「卸载 懒蜥蜴剪贴板」
 - 静默安装 `JqbClipboard-Setup-1.0.0.exe /silent`，静默卸载加 `/uninstall`
 
 主程序自身要求管理员权限（原因见「权限」），首次运行 Windows 可能弹一次 UAC 确认。
