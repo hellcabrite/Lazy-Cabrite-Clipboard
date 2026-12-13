@@ -366,7 +366,7 @@ namespace JqbSetup
             MaximizeBox = false;
             MinimizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
-            ClientSize = new Size(460, 240);
+            ClientSize = new Size(460, 216);
             BackColor = Color.FromArgb(248, 248, 248);
             Font = new Font("Microsoft YaHei UI", 9F, FontStyle.Regular, GraphicsUnit.Point);
             DoubleBuffered = true;
@@ -409,20 +409,20 @@ namespace JqbSetup
             _status.Text = string.Empty;
             _status.ForeColor = Color.FromArgb(64, 140, 240);
             _status.AutoSize = true;
-            _status.Location = new Point(28, 148);
+            _status.Location = new Point(28, 134);
             Controls.Add(_status);
 
             Button primary = new Button();
             primary.Text = uninstallMode ? "卸载" : "安装";
             primary.Size = new Size(104, 32);
-            primary.Location = new Point(232, 188);
+            primary.Location = new Point(232, 164);
             primary.Click += delegate { Run(); };
             Controls.Add(primary);
 
             Button close = new Button();
             close.Text = "退出";
             close.Size = new Size(88, 32);
-            close.Location = new Point(344, 188);
+            close.Location = new Point(344, 164);
             close.Click += delegate { Close(); };
             Controls.Add(close);
         }
@@ -477,11 +477,57 @@ namespace JqbSetup
             {
                 using (Stream stream = typeof(SetupForm).Assembly.GetManifestResourceStream("payload.app.ico"))
                 {
-                    if (stream != null)
+                    if (stream == null)
                     {
-                        using (Icon icon = new Icon(stream, 64, 64))
+                        return null;
+                    }
+                    using (MemoryStream buffer = new MemoryStream())
+                    {
+                        stream.CopyTo(buffer);
+                        byte[] bytes = buffer.ToArray();
+
+                        // .NET 的 Icon.ToBitmap 画 PNG 压缩的 ico 帧会花屏，直接取 PNG 帧用 GDI+ 解码。
+                        int count = BitConverter.ToUInt16(bytes, 4);
+                        int bestOffset = -1;
+                        int bestLength = 0;
+                        int bestSize = 0;
+                        for (int i = 0; i < count; i++)
                         {
-                            return icon.ToBitmap();
+                            int entry = 6 + i * 16;
+                            int width = bytes[entry] == 0 ? 256 : bytes[entry];
+                            int length = (int)BitConverter.ToUInt32(bytes, entry + 8);
+                            int offset = (int)BitConverter.ToUInt32(bytes, entry + 12);
+                            if (offset + length > bytes.Length || length < 8)
+                            {
+                                continue;
+                            }
+                            bool isPng = bytes[offset] == 0x89 && bytes[offset + 1] == 0x50
+                                && bytes[offset + 2] == 0x4E && bytes[offset + 3] == 0x47;
+                            if (isPng && width > bestSize)
+                            {
+                                bestSize = width;
+                                bestOffset = offset;
+                                bestLength = length;
+                            }
+                        }
+                        if (bestOffset < 0)
+                        {
+                            return null;
+                        }
+
+                        using (MemoryStream png = new MemoryStream(bytes, bestOffset, bestLength))
+                        using (Image source = Image.FromStream(png))
+                        {
+                            Bitmap bitmap = new Bitmap(64, 64);
+                            using (Graphics graphics = Graphics.FromImage(bitmap))
+                            {
+                                graphics.Clear(Color.Transparent);
+                                graphics.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+                                graphics.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.HighQuality;
+                                graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.HighQuality;
+                                graphics.DrawImage(source, new Rectangle(0, 0, 64, 64));
+                            }
+                            return bitmap;
                         }
                     }
                 }
